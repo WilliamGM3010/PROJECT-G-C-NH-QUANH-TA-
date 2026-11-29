@@ -387,10 +387,10 @@ export function AboutView({
             ? `${Math.min(idx, 8) * 65}ms`
             : '0ms',
         }}
-        className={`group rounded-3xl bg-white overflow-hidden flex flex-col transition-all duration-300 ease-out hover:-translate-y-1 hover:shadow-[0_14px_30px_rgba(37,41,46,0.09)] ${
+        className={`group rounded-3xl bg-[#FAF6EE] overflow-hidden flex flex-col transition-all duration-300 ease-out hover:-translate-y-1 hover:shadow-[0_14px_30px_rgba(37,41,46,0.09)] ${
           isPl
             ? 'border border-[#1B3B82]/35 hover:border-[#1B3B82]'
-            : 'border border-[#E8DFD1] hover:border-[#1B3B82]/50'
+            : 'border border-[#DFD3C2] hover:border-[#1B3B82]/50'
         } ${
           teamGridReveal.visible
             ? 'opacity-100 translate-y-0'
@@ -398,7 +398,7 @@ export function AboutView({
         } ${extraClassName}`}
       >
         <div className="p-2.5 pb-0">
-          <div className="aspect-square w-full rounded-2xl overflow-hidden bg-[#F7F2E8] relative">
+          <div className="aspect-square w-full rounded-2xl overflow-hidden bg-[#EFE7D8] relative">
             <MemberPortrait member={member} />
           </div>
         </div>
@@ -461,7 +461,7 @@ export function AboutView({
   };
 
   return (
-    <div className="bg-[#F7F2E8] text-[#25292E]">
+    <div className="bg-[#F7F2E8] text-[#25292E] overflow-x-hidden">
       {/* 1. THANH ĐIỀU HƯỚNG NHANH 4 CHƯƠNG */}
       <div className="sticky top-3 z-30 flex justify-center px-4 pt-4 pointer-events-none">
         <nav
@@ -488,7 +488,7 @@ export function AboutView({
         </nav>
       </div>
 
-      <div className="max-w-5xl mx-auto px-5 sm:px-8 pt-10 sm:pt-14 pb-16 sm:pb-24 space-y-24 sm:space-y-32">
+      <div className="max-w-5xl mx-auto px-5 sm:px-8 pt-10 sm:pt-14 pb-16 sm:pb-24 space-y-20 sm:space-y-24">
         {/* =======================================================
             CHƯƠNG 1 — VỀ DỰ ÁN
            ======================================================= */}
@@ -572,6 +572,36 @@ export function AboutView({
                 </p>
               </div>
             </div>
+
+            {/* Khối Sứ mệnh / Manifesto Quote — Đất nung trầm & đường chỉ may thủ công */}
+            <figure className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#9E3E20] via-[#B84C28] to-[#8C3419] text-[#F7F2E8] p-3 sm:p-4 shadow-[0_16px_38px_rgba(158,62,32,0.22)]">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -top-20 -right-16 w-64 h-64 rounded-full bg-[#F7D7C4]/12 blur-3xl"
+              />
+              <div className="relative z-10 rounded-2xl border border-dashed border-[#F7F2E8]/30 px-6 sm:px-10 py-8 sm:py-11 space-y-4">
+                <p className="font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-[#F7D7C4]">
+                  Sứ mệnh &amp; Câu chuyện dự án
+                </p>
+                <blockquote
+                  className="font-serif-editorial italic text-xl sm:text-2xl md:text-[26px] leading-[1.52] text-[#F7F2E8] max-w-3xl"
+                  style={{ textWrap: 'balance' }}
+                >
+                  &ldquo;Mỗi chiếc khóa được tra dầu, mỗi đôi giày được khâu lại
+                  không chỉ giúp một món đồ sống thêm nhiều năm nữa — mà còn giữ
+                  ấm sinh kế cho những người thợ lặng lẽ ở từng góc phố Sài
+                  Gòn.&rdquo;
+                </blockquote>
+                <figcaption className="pt-2 border-t border-dashed border-[#F7F2E8]/22 flex flex-wrap items-center justify-between gap-2 text-xs text-[#F7D7C4]/90">
+                  <span className="font-mono font-semibold tracking-wide">
+                    Góc Thợ Quanh Ta · Team WHO (FTU HCMC)
+                  </span>
+                  <span className="font-serif-editorial italic">
+                    Nhẹ ví tiền · Ấm tình người · Xanh thành phố
+                  </span>
+                </figcaption>
+              </div>
+            </figure>
           </div>
 
           {/* 3 Giá trị cốt lõi */}
@@ -800,19 +830,18 @@ export function AboutView({
             </div>
           </div>
         </section>
+      </div>
 
-        {/* Đường sợi chỉ phân tách chương */}
-        <div className="border-t border-dashed border-[#B93818]/30" />
-
-        {/* =======================================================
-            CHƯƠNG 2 — VỀ CHÚNG MÌNH (TEAM WHO — GIỮ NGUYÊN 100% CẤU TRÚC ĐÃ CHỐT)
-           ======================================================= */}
-        <section
-          ref={chapterTeamRef}
-          id="chuong-ve-chung-minh"
-          data-chapter="ve-chung-minh"
-          className="scroll-mt-20 space-y-12 sm:space-y-14"
-        >
+      {/* =======================================================
+          CHƯƠNG 2 — VỀ CHÚNG MÌNH (TEAM WHO 3 TẦNG & LOGO FTU TRÊN DẢI GIẤY KRAFT ẤM)
+         ======================================================= */}
+      <section
+        ref={chapterTeamRef}
+        id="chuong-ve-chung-minh"
+        data-chapter="ve-chung-minh"
+        className="scroll-mt-20 bg-[#EFE7D8]/70 border-y border-dashed border-[#D8CBB8] py-16 sm:py-24"
+      >
+        <div className="max-w-5xl mx-auto px-5 sm:px-8 space-y-12 sm:space-y-14">
           <div
             ref={teamHeaderReveal.ref}
             className={`transition-all duration-700 ease-out ${
@@ -890,7 +919,7 @@ export function AboutView({
                 className={`min-h-[38px] px-4 py-1.5 rounded-full text-xs font-semibold transition-all duration-200 whitespace-nowrap border ${
                   selectedDepartment === 'Tất cả'
                     ? 'bg-[#1B3B82] text-[#F7F2E8] border-[#1B3B82]'
-                    : 'bg-white border-[#E8DFD1] text-[#615D57] hover:border-[#1B3B82]/50 hover:text-[#25292E]'
+                    : 'bg-[#FAF6EE] border-[#DFD3C2] text-[#615D57] hover:border-[#1B3B82]/50 hover:text-[#25292E]'
                 }`}
               >
                 Tất cả ({TEAM_WHO_MEMBERS.length})
@@ -908,7 +937,7 @@ export function AboutView({
                     className={`min-h-[38px] px-4 py-1.5 rounded-full text-xs font-semibold transition-all duration-200 whitespace-nowrap border ${
                       isActive
                         ? 'bg-[#1B3B82] text-[#F7F2E8] border-[#1B3B82]'
-                        : 'bg-white border-[#E8DFD1] text-[#615D57] hover:border-[#1B3B82]/50 hover:text-[#25292E]'
+                        : 'bg-[#FAF6EE] border-[#DFD3C2] text-[#615D57] hover:border-[#1B3B82]/50 hover:text-[#25292E]'
                     }`}
                   >
                     {dept} ({departmentCounts[dept]})
@@ -923,14 +952,14 @@ export function AboutView({
                   {/* Tầng 1: Project Leader Spotlight */}
                   {projectLeader && (
                     <article
-                      className={`group max-w-3xl mx-auto rounded-3xl bg-white border border-[#1B3B82]/25 hover:border-[#1B3B82] overflow-hidden hover:shadow-[0_14px_34px_rgba(37,41,46,0.09)] hover:-translate-y-1 transition-all duration-300 ease-out grid grid-cols-1 md:grid-cols-12 ${
+                      className={`group max-w-3xl mx-auto rounded-3xl bg-[#FAF6EE] border border-[#1B3B82]/30 hover:border-[#1B3B82] overflow-hidden hover:shadow-[0_14px_34px_rgba(37,41,46,0.09)] hover:-translate-y-1 transition-all duration-300 ease-out grid grid-cols-1 md:grid-cols-12 ${
                         teamGridReveal.visible
                           ? 'opacity-100 translate-y-0'
                           : 'opacity-0 translate-y-5'
                       }`}
                     >
                       <div className="md:col-span-5 p-3 pb-0 md:p-3 md:pr-0">
-                        <div className="aspect-square md:aspect-auto md:h-full min-h-[260px] w-full rounded-2xl overflow-hidden bg-[#F7F2E8] relative">
+                        <div className="aspect-square md:aspect-auto md:h-full min-h-[260px] w-full rounded-2xl overflow-hidden bg-[#EFE7D8] relative">
                           <MemberPortrait member={projectLeader} large />
                         </div>
                       </div>
@@ -1000,11 +1029,13 @@ export function AboutView({
               )}
             </div>
           </div>
-        </section>
+        </div>
+      </section>
 
-        {/* =======================================================
-            CHƯƠNG 3 — KÊU GỌI ĐỒNG HÀNH
-           ======================================================= */}
+      {/* =======================================================
+          CHƯƠNG 3 — KÊU GỌI ĐỒNG HÀNH
+         ======================================================= */}
+      <div className="max-w-5xl mx-auto px-5 sm:px-8 py-16 sm:py-24">
         <section
           ref={chapterJoinRef}
           id="chuong-dong-hanh"
@@ -1013,15 +1044,15 @@ export function AboutView({
         >
           <div
             ref={ctaReveal.ref}
-            className={`rounded-3xl bg-[#1B3B82] text-[#F7F2E8] p-3 sm:p-4 shadow-[0_16px_40px_rgba(27,59,130,0.18)] transition-all duration-700 ease-out ${
+            className={`rounded-3xl bg-gradient-to-br from-[#23382B] to-[#2F4A38] text-[#F7F2E8] p-3 sm:p-4 shadow-[0_16px_40px_rgba(35,56,43,0.18)] transition-all duration-700 ease-out ${
               ctaReveal.visible
                 ? 'opacity-100 translate-y-0'
                 : 'opacity-0 translate-y-5'
             }`}
           >
-            <div className="rounded-2xl border border-dashed border-[#F7F2E8]/28 px-5 sm:px-9 lg:px-11 py-8 sm:py-10">
+            <div className="rounded-2xl border border-dashed border-[#F7F2E8]/26 px-5 sm:px-9 lg:px-11 py-8 sm:py-10">
               <div className="max-w-2xl space-y-6">
-                <p className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-[#F4C4A8]">
+                <p className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-[#E9C496]">
                   ĐỒNG HÀNH CÙNG CHÚNG MÌNH
                 </p>
 
@@ -1037,7 +1068,7 @@ export function AboutView({
                   <button
                     type="button"
                     onClick={() => onNavigate('community')}
-                    className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#D46534] hover:bg-[#BC5326] text-white text-xs sm:text-sm font-bold inline-flex items-center gap-2 transition-colors"
+                    className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#D46534] hover:bg-[#BC5326] text-[#F7F2E8] text-xs sm:text-sm font-bold inline-flex items-center gap-2 transition-colors"
                   >
                     <PlusCircle className="w-4 h-4" />
                     <span>Tham gia Cộng đồng</span>

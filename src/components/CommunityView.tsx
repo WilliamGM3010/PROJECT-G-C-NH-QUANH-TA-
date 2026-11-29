@@ -92,36 +92,54 @@ export function CommunityView({
   };
 
   return (
-    <div className="bg-[#F7F2E8] text-[#25292E]">
-      <div className="max-w-6xl mx-auto px-5 sm:px-8 py-12 md:py-16 space-y-20 md:space-y-24 pb-24 lg:pb-20">
-        {/* ============================================================
-            1. HERO ẤM ÁP
-           ============================================================ */}
-        <header className="max-w-3xl space-y-4">
-          <p className="font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-[#D46534]">
-            CỘNG ĐỒNG · GÓC THỢ QUANH TA
-          </p>
-          <h1
-            className="font-display text-3xl sm:text-5xl font-extrabold text-[#25292E] tracking-tight leading-[1.14]"
-            style={{ textWrap: 'balance' }}
-          >
-            Mỗi chấm nhỏ bạn góp thêm là một góc nghề được giữ lại.
-          </h1>
-          <p className="font-serif-editorial italic text-base sm:text-lg text-[#615D57] leading-relaxed">
-            Bản đồ chỉ thật sự sống khi có sự chung tay của những người đi qua
-            từng con hẻm Sài Gòn mỗi ngày.
-          </p>
-        </header>
+    <div className="bg-[#F7F2E8] text-[#25292E] overflow-x-hidden">
+      {/* ============================================================
+          1. MASTHEAD XANH RÊU TRẦM (DEEP SAGE) TRÀN NGANG SÁT HEADER
+         ============================================================ */}
+      <header className="relative overflow-hidden bg-gradient-to-br from-[#203428] via-[#2B4635] to-[#1C2D22] text-[#F7F2E8] border-b border-dashed border-[#F7F2E8]/20">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-24 -right-12 w-80 h-80 rounded-full bg-[#E9C496]/12 blur-3xl"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-28 left-6 w-72 h-72 rounded-full bg-[#D46534]/12 blur-3xl"
+        />
 
+        <div className="relative z-10 max-w-6xl mx-auto px-5 sm:px-8 py-11 sm:py-14">
+          <div className="max-w-3xl space-y-3.5">
+            <p className="font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-[#E9C496]">
+              CỘNG ĐỒNG · GÓC THỢ QUANH TA
+            </p>
+            <h1
+              className="text-3xl sm:text-4xl lg:text-[44px] tracking-tight leading-[1.16]"
+              style={{ textWrap: 'balance' }}
+            >
+              <span className="block font-display font-extrabold text-[#F7F2E8]">
+                Mỗi chấm nhỏ bạn góp thêm
+              </span>
+              <span className="block font-serif-editorial italic font-normal text-[#E9C496] mt-0.5">
+                là một góc nghề được giữ lại.
+              </span>
+            </h1>
+            <p className="text-sm sm:text-[15px] text-[#E6DFD3]/82 leading-relaxed max-w-2xl">
+              Bản đồ chỉ thật sự sống khi có sự chung tay của những người đi qua
+              từng con hẻm Sài Gòn mỗi ngày.
+            </p>
+          </div>
+        </div>
+      </header>
+
+      <div className="max-w-6xl mx-auto px-5 sm:px-8 py-10 md:py-14 space-y-20 md:space-y-24 pb-24 lg:pb-20">
         {/* ============================================================
-            2. BENTO GRID 2x2 — 4 HÌNH THỨC THAM GIA
+            2. BENTO GRID 2x2 — 4 HÌNH THỨC THAM GIA (#FAF6EE + VIỀN #E2D6C5)
            ============================================================ */}
         <section
           aria-label="Các cách tham gia cùng cộng đồng"
           className="grid grid-cols-1 md:grid-cols-2 gap-6"
         >
           {/* Card 01: Đề xuất một góc thợ mới */}
-          <article className="rounded-3xl bg-white border border-[#E8DFD1] hover:border-[#D46534]/55 p-7 sm:p-8 flex flex-col justify-between gap-6 transition-all hover:shadow-[0_12px_30px_rgba(37,41,46,0.06)]">
+          <article className="rounded-3xl bg-[#FAF6EE] border border-[#E2D6C5] hover:border-[#D46534]/60 p-7 sm:p-8 flex flex-col justify-between gap-6 transition-all hover:shadow-[0_12px_30px_rgba(37,41,46,0.06)]">
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-3">
                 <span className="font-mono text-xs font-bold uppercase tracking-widest text-[#D46534]">
@@ -154,7 +172,7 @@ export function CommunityView({
           </article>
 
           {/* Card 02: Đăng ký góc nghề lên bản đồ (dành cho chính chủ/người thân) */}
-          <article className="rounded-3xl bg-white border border-[#E8DFD1] hover:border-[#1B3B82]/50 p-7 sm:p-8 flex flex-col justify-between gap-6 transition-all hover:shadow-[0_12px_30px_rgba(37,41,46,0.06)]">
+          <article className="rounded-3xl bg-[#FAF6EE] border border-[#E2D6C5] hover:border-[#1B3B82]/55 p-7 sm:p-8 flex flex-col justify-between gap-6 transition-all hover:shadow-[0_12px_30px_rgba(37,41,46,0.06)]">
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-3">
                 <span className="font-mono text-xs font-bold uppercase tracking-widest text-[#1B3B82]">
@@ -177,7 +195,7 @@ export function CommunityView({
               </p>
             </div>
 
-            <div className="pt-4 border-t border-dashed border-[#E8DFD1]">
+            <div className="pt-4 border-t border-dashed border-[#E2D6C5]">
               <button
                 type="button"
                 onClick={() => setActiveFormModal('owner')}
@@ -190,13 +208,13 @@ export function CommunityView({
           </article>
 
           {/* Card 03: Gửi câu chuyện về người thợ */}
-          <article className="rounded-3xl bg-white border border-[#E8DFD1] hover:border-[#B93818]/45 p-7 sm:p-8 flex flex-col justify-between gap-6 transition-all hover:shadow-[0_12px_30px_rgba(37,41,46,0.06)]">
+          <article className="rounded-3xl bg-[#FAF6EE] border border-[#E2D6C5] hover:border-[#9E3E20]/50 p-7 sm:p-8 flex flex-col justify-between gap-6 transition-all hover:shadow-[0_12px_30px_rgba(37,41,46,0.06)]">
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-3">
-                <span className="font-mono text-xs font-bold uppercase tracking-widest text-[#B93818]">
+                <span className="font-mono text-xs font-bold uppercase tracking-widest text-[#9E3E20]">
                   03 · Chuyện nghề vỉa hè
                 </span>
-                <span className="w-10 h-10 rounded-2xl bg-[#B93818]/10 text-[#B93818] flex items-center justify-center">
+                <span className="w-10 h-10 rounded-2xl bg-[#9E3E20]/10 text-[#9E3E20] flex items-center justify-center">
                   <BookOpen className="w-5 h-5" />
                 </span>
               </div>
@@ -210,11 +228,11 @@ export function CommunityView({
               </p>
             </div>
 
-            <div className="pt-4 border-t border-dashed border-[#E8DFD1] flex flex-wrap items-center gap-2.5">
+            <div className="pt-4 border-t border-dashed border-[#E2D6C5] flex flex-wrap items-center gap-2.5">
               <button
                 type="button"
                 onClick={() => setStoryModalOpen(true)}
-                className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#F7F2E8] hover:bg-[#B93818] text-[#25292E] hover:text-white border border-[#E8DFD1] hover:border-[#B93818] text-xs sm:text-sm font-bold inline-flex items-center gap-2 transition-colors"
+                className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#F7F2E8] hover:bg-[#9E3E20] text-[#25292E] hover:text-[#F7F2E8] border border-[#E2D6C5] hover:border-[#9E3E20] text-xs sm:text-sm font-bold inline-flex items-center gap-2 transition-colors"
               >
                 <span>Gửi bài / đề xuất nhân vật</span>
                 <ArrowRight className="w-4 h-4" />
@@ -223,7 +241,7 @@ export function CommunityView({
           </article>
 
           {/* Card 04: Đồng hành cùng dự án / Cộng tác viên */}
-          <article className="rounded-3xl bg-white border border-[#E8DFD1] hover:border-[#4F6B54]/50 p-7 sm:p-8 flex flex-col justify-between gap-6 transition-all hover:shadow-[0_12px_30px_rgba(37,41,46,0.06)]">
+          <article className="rounded-3xl bg-[#FAF6EE] border border-[#E2D6C5] hover:border-[#4F6B54]/55 p-7 sm:p-8 flex flex-col justify-between gap-6 transition-all hover:shadow-[0_12px_30px_rgba(37,41,46,0.06)]">
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-3">
                 <span className="font-mono text-xs font-bold uppercase tracking-widest text-[#4F6B54]">
@@ -318,7 +336,7 @@ export function CommunityView({
             </p>
           </div>
 
-          <div className="lg:col-span-8 rounded-3xl bg-white border border-[#E8DFD1] divide-y divide-dashed divide-[#DFD3C2] overflow-hidden">
+          <div className="lg:col-span-8 rounded-3xl bg-[#FAF6EE] border border-[#E2D6C5] divide-y divide-dashed divide-[#D8CBB8] overflow-hidden">
             {COMMUNITY_FAQS.map((item, idx) => {
               const isOpen = openFaqIdx === idx;
               return (
@@ -327,7 +345,7 @@ export function CommunityView({
                     type="button"
                     onClick={() => setOpenFaqIdx(isOpen ? null : idx)}
                     aria-expanded={isOpen}
-                    className="w-full text-left px-6 py-5 flex items-center justify-between gap-4 hover:bg-[#F7F2E8]/60 transition-colors"
+                    className="w-full text-left px-6 py-5 flex items-center justify-between gap-4 hover:bg-[#EFE7D8]/55 transition-colors"
                   >
                     <span className="font-display text-sm sm:text-[15.5px] font-bold text-[#25292E] leading-snug">
                       {item.q}
@@ -350,21 +368,21 @@ export function CommunityView({
         </section>
 
         {/* ============================================================
-            4. KÊNH LIÊN HỆ CHÍNH THỨC & 3 KÊNH MẠNG XÃ HỘI
+            4. KÊNH LIÊN HỆ CHÍNH THỨC & 3 KÊNH MẠNG XÃ HỘI (DEEP SAGE)
            ============================================================ */}
         <section
           aria-label="Kênh liên hệ chính thức"
-          className="rounded-3xl bg-[#1B3B82] text-[#F7F2E8] p-3 sm:p-4"
+          className="rounded-3xl bg-gradient-to-br from-[#203428] via-[#2B4635] to-[#1C2D22] text-[#F7F2E8] p-3 sm:p-4 shadow-[0_16px_38px_rgba(32,52,40,0.18)]"
         >
-          <div className="rounded-2xl border border-dashed border-[#F7F2E8]/28 px-6 sm:px-10 py-8 sm:py-10 flex flex-col lg:flex-row lg:items-center justify-between gap-8">
+          <div className="rounded-2xl border border-dashed border-[#F7F2E8]/24 px-6 sm:px-10 py-8 sm:py-10 flex flex-col lg:flex-row lg:items-center justify-between gap-8">
             <div className="space-y-2.5 max-w-xl">
-              <p className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-[#F4C4A8]">
+              <p className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-[#E9C496]">
                 Kênh liên hệ chính thức
               </p>
               <h2 className="font-display text-2xl font-extrabold text-[#F7F2E8]">
                 Kết nối cùng Team WHO · Góc Thợ Quanh Ta
               </h2>
-              <p className="text-sm text-[#F7F2E8]/80 leading-relaxed">
+              <p className="text-sm text-[#E6DFD3]/82 leading-relaxed">
                 Mọi góp ý, câu chuyện hay đề nghị hợp tác xin gửi về hòm thư
                 chính thức của dự án tại Phân hiệu Trường ĐH Ngoại thương TP.HCM.
               </p>

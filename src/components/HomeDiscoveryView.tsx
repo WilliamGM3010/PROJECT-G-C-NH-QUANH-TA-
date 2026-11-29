@@ -452,20 +452,23 @@ export function HomeDiscoveryView({
         </div>
       </section>
 
-      <div className="max-w-6xl mx-auto px-5 sm:px-8 pt-16 md:pt-20 pb-12 md:pb-16 space-y-20 md:space-y-28">
-        {/* ============================================================
-            2. DẢI 6 NHÓM NGHỀ SỬA CHỮA (CÓ SỐ LƯỢNG LIVE TỪ SUPABASE)
-           ============================================================ */}
-        <section aria-label="Nhóm nghề sửa chữa" className="space-y-4">
+      {/* ============================================================
+          2. DẢI 6 NHÓM NGHỀ SỬA CHỮA — NỀN GIẤY KRAFT ẤM (#EFE7D8/75)
+         ============================================================ */}
+      <section
+        aria-label="Nhóm nghề sửa chữa"
+        className="mt-14 md:mt-16 bg-[#EFE7D8]/75 border-y border-dashed border-[#D8CBB8] py-10 md:py-12"
+      >
+        <div className="max-w-6xl mx-auto px-5 sm:px-8 space-y-4">
           <div className="flex items-center justify-between gap-3">
-            <h2 className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-[#615D57]">
+            <h2 className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-[#5C554C]">
               Chọn nhanh theo món đồ cần sửa
             </h2>
             {selectedCatId && (
               <button
                 type="button"
                 onClick={() => setSelectedCatId(null)}
-                className="text-xs font-semibold text-[#B93818] hover:underline"
+                className="text-xs font-semibold text-[#9E3E20] hover:underline"
               >
                 Bỏ chọn
               </button>
@@ -489,15 +492,15 @@ export function HomeDiscoveryView({
                   }
                   className={`min-w-[144px] lg:min-w-0 rounded-2xl px-4 py-3.5 text-left border transition-all duration-200 flex items-center lg:flex-col lg:items-start gap-3 shrink-0 ${
                     isActive
-                      ? 'bg-[#1B3B82] border-[#1B3B82] text-[#F7F2E8] shadow-[0_8px_20px_rgba(27,59,130,0.2)]'
-                      : 'bg-white border-[#E8DFD1] text-[#25292E] hover:border-[#D46534]/55 hover:-translate-y-0.5 hover:shadow-xs'
+                      ? 'bg-[#1B3B82] border-[#1B3B82] text-[#F7F2E8] shadow-[0_8px_20px_rgba(27,59,130,0.22)]'
+                      : 'bg-[#FAF6EE] border-[#DFD3C2] text-[#25292E] hover:border-[#D46534]/65 hover:-translate-y-0.5 hover:shadow-xs'
                   }`}
                 >
                   <span
                     className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
                       isActive
-                        ? 'bg-white/15 text-[#F7F2E8]'
-                        : 'bg-[#F7F2E8] text-[#D46534]'
+                        ? 'bg-[#F7F2E8]/15 text-[#F7F2E8]'
+                        : 'bg-[#EFE7D8] text-[#D46534]'
                     }`}
                   >
                     <Icon className="w-4.5 h-4.5" strokeWidth={2} />
@@ -518,10 +521,107 @@ export function HomeDiscoveryView({
               );
             })}
           </div>
+        </div>
+      </section>
+
+      <div className="max-w-6xl mx-auto px-5 sm:px-8 pt-14 md:pt-18 pb-14 md:pb-20 space-y-20 md:space-y-24">
+        {/* ============================================================
+            2.5 KHỐI ĐIỂM NHẤN TƯƠNG PHẢN GIỮA TRANG — XANH CHÀM ĐÊM
+           ============================================================ */}
+        <section aria-label="Tác động cộng đồng và so sánh giá sửa đồ">
+          <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#162442] to-[#1B3B82] text-[#F7F2E8] p-3 sm:p-4 shadow-[0_18px_42px_rgba(22,36,66,0.2)]">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -top-20 -right-20 w-72 h-72 rounded-full bg-[#D46534]/15 blur-3xl"
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -bottom-24 -left-16 w-64 h-64 rounded-full bg-[#D46534]/12 blur-3xl"
+            />
+
+            <div className="relative z-10 rounded-2xl border border-dashed border-[#F7F2E8]/20 px-6 sm:px-10 py-7 sm:py-9 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+              <div className="lg:col-span-6 space-y-3.5">
+                <p className="font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-[#F4A27E]">
+                  Vì sao nên sửa thay vì vứt bỏ?
+                </p>
+                <h2
+                  className="font-display text-2xl sm:text-[28px] font-extrabold text-[#F7F2E8] leading-[1.2] tracking-tight"
+                  style={{ textWrap: 'balance' }}
+                >
+                  Một đường chỉ khéo{' '}
+                  <span className="font-serif-editorial italic font-normal text-[#F7D7C4]">
+                    nối dài tuổi thọ món đồ quen.
+                  </span>
+                </h2>
+                <p className="text-sm text-[#E6DFD3]/82 leading-relaxed max-w-xl">
+                  Sửa đôi giày bung keo hay chiếc balo gãy khóa tại góc thợ gần
+                  nhà giúp bạn tiết kiệm đến 80% chi phí, giảm rác thải đô thị
+                  và tiếp thêm thu nhập cho những đôi tay thủ công Sài Gòn.
+                </p>
+
+                <div className="pt-1 flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setPriceModalOpen(true)}
+                    className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#D46534] hover:bg-[#BC5326] text-[#F7F2E8] text-xs sm:text-sm font-bold inline-flex items-center gap-2 transition-colors shadow-sm whitespace-nowrap"
+                  >
+                    <Tag className="w-4 h-4" />
+                    <span>So sánh giá sửa vs mua mới</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onOpenFullMap}
+                    className="min-h-[44px] px-4 py-2.5 rounded-full bg-[#F7F2E8]/10 hover:bg-[#F7F2E8]/18 border border-[#F7F2E8]/25 text-[#F7F2E8] text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                  >
+                    <span>Mở bản đồ thợ</span>
+                    <ArrowUpRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="lg:col-span-6 grid grid-cols-3 gap-3 sm:gap-4">
+                <div className="rounded-2xl bg-[#F7F2E8]/[0.07] border border-[#F7F2E8]/12 p-4 sm:p-5 space-y-1">
+                  <p className="font-mono text-2xl sm:text-3xl font-bold text-[#F4A27E] tabular-nums tracking-tight">
+                    {visiblePublicArtisans.length}
+                  </p>
+                  <p className="text-xs font-semibold text-[#F7F2E8]">
+                    Góc thợ thật
+                  </p>
+                  <p className="text-[11px] text-[#E6DFD3]/70 leading-snug">
+                    Khảo sát trực tiếp tại TP.HCM
+                  </p>
+                </div>
+
+                <div className="rounded-2xl bg-[#F7F2E8]/[0.07] border border-[#F7F2E8]/12 p-4 sm:p-5 space-y-1">
+                  <p className="font-mono text-2xl sm:text-3xl font-bold text-[#F4A27E] tabular-nums tracking-tight">
+                    {revivedCount}
+                  </p>
+                  <p className="text-xs font-semibold text-[#F7F2E8]">
+                    Món đồ hồi sinh
+                  </p>
+                  <p className="text-[11px] text-[#E6DFD3]/70 leading-snug">
+                    Cộng đồng đã sửa thành công
+                  </p>
+                </div>
+
+                <div className="rounded-2xl bg-[#F7F2E8]/[0.07] border border-[#F7F2E8]/12 p-4 sm:p-5 space-y-1">
+                  <p className="font-mono text-2xl sm:text-3xl font-bold text-[#F4A27E] tabular-nums tracking-tight">
+                    ~80%
+                  </p>
+                  <p className="text-xs font-semibold text-[#F7F2E8]">
+                    Tiết kiệm chi phí
+                  </p>
+                  <p className="text-[11px] text-[#E6DFD3]/70 leading-snug">
+                    So với mua món mới tương tự
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
         </section>
 
         {/* ============================================================
-            3. GÓC THỢ GẦN BẠN (SMART DENSITY: MẶC ĐỊNH TỐI ĐA 3 THẺ THOÁNG)
+            3. GÓC THỢ GẦN BẠN — TRỞ VỀ NỀN KEM SÁNG #F7F2E8 THOÁNG MẮT
            ============================================================ */}
         <section
           ref={resultsSectionRef}
@@ -882,13 +982,13 @@ export function HomeDiscoveryView({
         )}
 
         {/* ============================================================
-            6. COMPACT CTA BAND (SAIGON COBALT #1B3B82 + ĐƯỜNG CHỈ ĐỨT NÉT)
+            6. COMPACT CTA BAND (XANH RÊU TRẦM TÁCH NHỊP KHỎI FOOTER XANH CHÀM)
            ============================================================ */}
         <section aria-label="Đồng hành cùng bản đồ">
-          <div className="rounded-3xl bg-[#1B3B82] text-[#F7F2E8] p-3 sm:p-4 shadow-[0_16px_40px_rgba(27,59,130,0.18)]">
-            <div className="rounded-2xl border border-dashed border-[#F7F2E8]/28 px-6 sm:px-10 py-8 sm:py-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+          <div className="rounded-3xl bg-gradient-to-br from-[#23382B] to-[#2F4A38] text-[#F7F2E8] p-3 sm:p-4 shadow-[0_16px_40px_rgba(35,56,43,0.18)]">
+            <div className="rounded-2xl border border-dashed border-[#F7F2E8]/24 px-6 sm:px-10 py-8 sm:py-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
               <div className="space-y-2 max-w-2xl">
-                <p className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-[#F4C4A8]">
+                <p className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-[#E9C496]">
                   Cùng giữ lại những góc nghề quen
                 </p>
                 <h2
@@ -904,7 +1004,7 @@ export function HomeDiscoveryView({
                 <button
                   type="button"
                   onClick={onOpenFullMap}
-                  className="min-h-[44px] px-5 py-2.5 rounded-full bg-white text-[#1B3B82] hover:bg-[#F7F2E8] text-xs sm:text-sm font-bold inline-flex items-center gap-2 transition-colors whitespace-nowrap"
+                  className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#FAF6EE] text-[#23382B] hover:bg-[#EFE7D8] text-xs sm:text-sm font-bold inline-flex items-center gap-2 transition-colors whitespace-nowrap"
                 >
                   <Compass className="w-4 h-4" />
                   <span>Khám phá bản đồ thợ</span>
@@ -913,7 +1013,7 @@ export function HomeDiscoveryView({
                 <button
                   type="button"
                   onClick={() => onNavigateTab('community')}
-                  className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#D46534] hover:bg-[#BC5326] text-white text-xs sm:text-sm font-bold inline-flex items-center gap-2 transition-colors whitespace-nowrap"
+                  className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#D46534] hover:bg-[#BC5326] text-[#F7F2E8] text-xs sm:text-sm font-bold inline-flex items-center gap-2 transition-colors whitespace-nowrap"
                 >
                   <PlusCircle className="w-4 h-4" />
                   <span>Đề xuất góc thợ mới</span>

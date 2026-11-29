@@ -417,34 +417,51 @@ export function NewsView({
   }
 
   return (
-    <div className="min-h-full bg-[#F7F2E8]">
-      <div className="max-w-6xl mx-auto px-5 sm:px-8 py-10 sm:py-14 pb-24 lg:pb-20 space-y-10">
-        <header className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6 border-b border-dashed border-[#DFD3C2]">
-          <div className="space-y-2 max-w-2xl">
-            <p className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-[#D46534]">
-              Bản tin Góc Thợ Quanh Ta
+    <div className="min-h-full bg-[#F7F2E8] overflow-x-hidden">
+      {/* Masthead Xanh Chàm Đêm tràn ngang sát dưới Header (Editorial Journal) */}
+      <header className="relative overflow-hidden bg-gradient-to-br from-[#162442] via-[#1B3B82] to-[#13203B] text-[#F7F2E8] border-b border-dashed border-[#F7F2E8]/20">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-24 -left-16 w-80 h-80 rounded-full bg-[#D46534]/15 blur-3xl"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-28 right-0 w-96 h-96 rounded-full bg-[#D46534]/15 blur-3xl"
+        />
+
+        <div className="relative z-10 max-w-6xl mx-auto px-5 sm:px-8 py-11 sm:py-14 flex flex-col md:flex-row md:items-end justify-between gap-6">
+          <div className="space-y-3 max-w-2xl">
+            <p className="font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-[#F4A27E]">
+              Bản tin Góc Thợ Quanh Ta · Editorial Journal
             </p>
-            <h1 className="font-display text-2xl sm:text-4xl font-extrabold text-[#25292E] tracking-tight leading-tight [text-wrap:balance]">
-              Chuyện nghề vỉa hè &amp; nhịp sống bền vững
+            <h1 className="text-3xl sm:text-4xl lg:text-[44px] tracking-tight leading-[1.16] [text-wrap:balance]">
+              <span className="block font-display font-extrabold text-[#F7F2E8]">
+                Chuyện nghề vỉa hè
+              </span>
+              <span className="block font-serif-editorial italic font-normal text-[#F7D7C4] mt-0.5">
+                &amp; nhịp sống bền vững
+              </span>
             </h1>
-            <p className="font-serif-editorial italic text-sm sm:text-base text-[#615D57] leading-relaxed">
+            <p className="text-sm sm:text-[15px] text-[#E6DFD3]/80 leading-relaxed max-w-xl">
               Ghi chép những câu chuyện ấm áp bên góc đường, mẹo giữ đồ bền lâu
               và tin tức cộng đồng quanh bản đồ thợ thủ công Sài Gòn.
             </p>
           </div>
 
-          <div className="w-full md:w-72 relative shrink-0">
-            <Search className="w-4 h-4 text-[#1B3B82]/70 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <div className="w-full md:w-80 relative shrink-0">
+            <Search className="w-4 h-4 text-[#F7D7C4]/80 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Tìm bài viết, chuyên mục..."
-              className="w-full h-11 pl-10 pr-4 rounded-xl border border-[#E8DFD1] bg-white text-sm text-[#25292E] placeholder:text-[#8E877E] focus:outline-none focus:border-[#1B3B82] focus:ring-2 focus:ring-[#1B3B82]/12 transition-all"
+              className="w-full h-11 pl-11 pr-4 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-sm text-[#F7F2E8] placeholder:text-white/60 focus:outline-none focus:border-[#F4A27E] focus:bg-white/15 focus:ring-2 focus:ring-[#F4A27E]/25 transition-all"
             />
           </div>
-        </header>
+        </div>
+      </header>
 
+      <div className="max-w-6xl mx-auto px-5 sm:px-8 py-9 sm:py-12 pb-24 lg:pb-20 space-y-10">
         <div
           role="tablist"
           aria-label="Lọc chuyên mục bản tin"

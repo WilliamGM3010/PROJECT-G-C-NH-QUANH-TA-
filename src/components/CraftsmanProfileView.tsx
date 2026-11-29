@@ -105,7 +105,7 @@ export function CraftsmanProfileView({
   );
 
   return (
-    <div className="bg-[#F7F2E8] text-[#25292E] pb-28 lg:pb-16">
+    <div className="bg-[#F7F2E8] text-[#25292E] pb-28 lg:pb-16 overflow-x-hidden">
       <div className="max-w-5xl mx-auto px-5 sm:px-8 pt-6 sm:pt-10 space-y-12">
         {/* Nút quay lại bản đồ */}
         <div className="flex items-center justify-between gap-3">
@@ -375,20 +375,26 @@ export function CraftsmanProfileView({
         <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           {/* Cột trái (7 cột): Câu chuyện góc nghề */}
           <div className="lg:col-span-7 space-y-6">
-            <div className="rounded-3xl bg-white border border-[#E8DFD1] p-6 sm:p-8 space-y-4">
-              <p className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-[#B93818]">
-                Góc nghề &amp; Câu chuyện
-              </p>
-              <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#25292E]">
-                Chuyện người giữ nghề bên góc phố
-              </h2>
-              <div className="w-12 border-t border-dashed border-[#B93818]/45" />
-              <p className="font-serif-editorial text-base sm:text-[17px] leading-[1.85] text-[#25292E]/90">
-                {artisan.story ||
-                  'Cô chú làm nghề tỉ mỉ ngay bên góc đường quen, luôn báo giá trước và giữ uy tín với bà con, sinh viên quanh khu vực.'}
-              </p>
+            <div className="rounded-3xl bg-white border border-[#E8DFD1] p-6 sm:p-8 space-y-5">
+              <div className="space-y-2">
+                <p className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-[#9E3E20]">
+                  Góc nghề &amp; Câu chuyện
+                </p>
+                <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#25292E]">
+                  Chuyện người giữ nghề bên góc phố
+                </h2>
+              </div>
 
-              <div className="pt-3 border-t border-dashed border-[#E8DFD1] space-y-2">
+              <blockquote className="rounded-2xl bg-[#EFE7D8]/75 border border-dashed border-[#D46534]/40 p-5 sm:p-6">
+                <p className="font-serif-editorial italic text-base sm:text-[17px] leading-[1.85] text-[#25292E]">
+                  &ldquo;
+                  {artisan.story ||
+                    'Cô chú làm nghề tỉ mỉ ngay bên góc đường quen, luôn báo giá trước và giữ uy tín với bà con, sinh viên quanh khu vực.'}
+                  &rdquo;
+                </p>
+              </blockquote>
+
+              <div className="pt-2 border-t border-dashed border-[#E8DFD1] space-y-2.5">
                 <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#615D57]">
                   Các lỗi thường nhận sửa
                 </p>
