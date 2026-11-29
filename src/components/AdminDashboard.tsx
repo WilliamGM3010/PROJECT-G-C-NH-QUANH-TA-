@@ -16,6 +16,7 @@ import {
   History,
   KeyRound,
   Loader2,
+  Lock,
   LogOut,
   MapPin,
   Newspaper,
@@ -27,6 +28,7 @@ import {
   Search,
   Shield,
   ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
   Trash2,
   Upload,
@@ -153,6 +155,9 @@ interface AdminDashboardProps {
   dbError?: string | null;
   onRefreshAdminData?: () => void;
   onSeedInitialArtisans?: () => void;
+  isAvatarEnabled?: boolean;
+  isUpdatingAvatarFlag?: boolean;
+  onToggleAvatarFeature?: (nextEnabled: boolean) => Promise<void> | void;
 }
 
 const REPORT_STATUS_LABEL: Record<
@@ -232,6 +237,9 @@ export function AdminDashboard({
   dbError = null,
   onRefreshAdminData,
   onSeedInitialArtisans,
+  isAvatarEnabled = false,
+  isUpdatingAvatarFlag = false,
+  onToggleAvatarFeature,
 }: AdminDashboardProps) {
   const [activeTab, setActiveTab] = useState<AdminTabId>('overview');
 
@@ -1006,6 +1014,95 @@ export function AdminDashboard({
                   </button>
                 </div>
               )}
+
+            {/* Khối Cài đặt tính năng website (Feature Flags) ở đầu trang Quản trị */}
+            {activeTab === 'overview' && (
+              <section
+                aria-label="Cài đặt tính năng website"
+                className="rounded-2xl bg-white border border-[#E6D5C3] p-4 sm:p-5 shadow-2xs space-y-3"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-dashed border-[#E6D5C3]">
+                  <div className="flex items-center gap-2">
+                    <span className="w-8 h-8 rounded-xl bg-[#FDF8F2] border border-[#E6D5C3] flex items-center justify-center text-[#1B3B82] shrink-0">
+                      <SlidersHorizontal className="w-4 h-4" />
+                    </span>
+                    <div>
+                      <h2 className="font-display text-sm sm:text-base font-extrabold text-[#162442]">
+                        Cài đặt tính năng website
+                      </h2>
+                      <p className="text-[11px] text-[#5C564E]">
+                        Chủ động mở công khai hoặc tạm khóa tính năng mới mà
+                        không cần triển khai lại mã nguồn.
+                      </p>
+                    </div>
+                  </div>
+                  {!isSuperAdmin && (
+                    <span className="text-[11px] font-semibold text-[#5C564E] bg-[#FDF8F2] border border-[#E6D5C3] px-2.5 py-1 rounded-lg">
+                      Chỉ xem · Cần quyền Super Admin để bật/tắt
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-0.5">
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-xs sm:text-sm font-bold text-[#162442]">
+                        Hiển thị công khai tính năng Góc Thợ Avatar (
+                        <code className="font-mono text-xs text-[#1B3B82]">
+                          /avatar
+                        </code>
+                        )
+                      </p>
+                      {isAvatarEnabled ? (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#ECF3ED] text-[#4F6B54] border border-[#4F6B54]/25 text-[11px] font-bold">
+                          <Sparkles className="w-3 h-3" />
+                          <span>Đang mở công khai</span>
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#FDF2E9] text-[#B95628] border border-[#D46534]/30 text-[11px] font-bold">
+                          <Lock className="w-3 h-3" />
+                          <span>Đang khóa · Sắp ra mắt</span>
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-[#5C564E] leading-relaxed">
+                      {isAvatarEnabled
+                        ? 'Khách truy cập có thể tạo nhân vật Chibi 2D, nhận thông báo nhiệm vụ GP và hiện Avatar trên thanh điều hướng.'
+                        : 'Khách truy cập thấy biểu tượng ổ khóa và màn hình "Tính năng sắp ra mắt". Quản trị viên vẫn có nút Xem trước tại /avatar.'}
+                    </p>
+                  </div>
+
+                  {isSuperAdmin && onToggleAvatarFeature && (
+                    <div className="flex items-center gap-2.5 shrink-0">
+                      {isUpdatingAvatarFlag && (
+                        <Loader2 className="w-4 h-4 animate-spin text-[#1B3B82]" />
+                      )}
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={isAvatarEnabled}
+                        aria-label="Bật hoặc tắt hiển thị công khai tính năng Góc Thợ Avatar"
+                        disabled={isUpdatingAvatarFlag}
+                        onClick={() =>
+                          void onToggleAvatarFeature(!isAvatarEnabled)
+                        }
+                        className={`relative inline-flex h-7 w-13 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B3B82] focus-visible:ring-offset-2 disabled:opacity-60 ${
+                          isAvatarEnabled ? 'bg-[#4F6B54]' : 'bg-[#D6C8B6]'
+                        }`}
+                      >
+                        <span
+                          className={`pointer-events-none inline-block h-5.5 w-5.5 transform rounded-full bg-white shadow-sm transition-transform duration-200 ${
+                            isAvatarEnabled
+                              ? 'translate-x-6'
+                              : 'translate-x-0.5'
+                          }`}
+                        />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </section>
+            )}
 
             {/* =====================================================
                 TAB 1: TỔNG QUAN (DASHBOARD + CSV/JSON DATA TOOLS)

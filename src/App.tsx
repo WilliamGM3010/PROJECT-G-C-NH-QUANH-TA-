@@ -147,6 +147,7 @@ import {
   ContributionHistoryModal,
   SavedArtisansModal,
 } from './components/UserAccountModals';
+import { AvatarComingSoonView } from './components/avatar/AvatarComingSoonView';
 import { AvatarStudioView } from './components/avatar/AvatarStudioView';
 import {
   AVATAR_QUESTS,
@@ -163,6 +164,10 @@ import {
   saveAvatarProfile,
   unlockItemWithGpInProfile,
 } from './services/avatarService';
+import {
+  loadAvatarFeatureFlag,
+  saveAvatarFeatureFlag,
+} from './services/siteSettingsService';
 import type {
   AvatarConfig,
   AvatarProfile,
@@ -333,6 +338,32 @@ export default function App() {
     UserContributionItem[]
   >([]);
   const [isLoadingContributions, setIsLoadingContributions] = useState(false);
+
+  // Feature Flag cho Góc Thợ Avatar (mặc định an toàn là false để không nháy lộ giao diện khi tải trang)
+  const [isAvatarEnabled, setIsAvatarEnabled] = useState<boolean>(false);
+  const isAvatarEnabledRef = useRef<boolean>(isAvatarEnabled);
+  isAvatarEnabledRef.current = isAvatarEnabled;
+  const [isUpdatingAvatarFlag, setIsUpdatingAvatarFlag] = useState(false);
+  const [isAdminAvatarPreview, setIsAdminAvatarPreview] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    void loadAvatarFeatureFlag().then(({ enabled }) => {
+      if (!cancelled) {
+        setIsAvatarEnabled(enabled);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Tự động tắt chế độ Xem trước Avatar nếu người dùng đăng xuất hoặc không còn quyền quản trị
+  useEffect(() => {
+    if (!currentUser || !canAccessAdminDashboard(currentUser.role)) {
+      setIsAdminAvatarPreview(false);
+    }
+  }, [currentUser]);
 
   // Hồ sơ Góc Thợ Avatar 2D (đồng bộ Supabase user_avatar_profiles + fallback localStorage)
   const [avatarProfile, setAvatarProfile] = useState<AvatarProfile>(
@@ -637,9 +668,46 @@ export default function App() {
     }, 3800);
   }, []);
 
+  // Bật / tắt công khai Góc Thợ Avatar (chỉ Super Admin được thao tác, lưu lên Supabase site_settings)
+  const handleToggleAvatarFeature = useCallback(
+    async (nextEnabled: boolean) => {
+      if (!currentUser || !isSuperAdminRole(currentUser.role)) {
+        showToast('Chỉ Super Admin mới có quyền bật hoặc tắt tính năng này.');
+        return;
+      }
+      setIsUpdatingAvatarFlag(true);
+      try {
+        const result = await saveAvatarFeatureFlag(nextEnabled);
+        setIsAvatarEnabled(nextEnabled);
+        if (nextEnabled) {
+          setIsAdminAvatarPreview(false);
+        }
+        if (result.savedToDb) {
+          showToast(
+            nextEnabled
+              ? 'Đã bật công khai Góc Avatar'
+              : 'Đã khóa Góc Avatar (Sắp ra mắt)'
+          );
+        } else {
+          showToast(
+            nextEnabled
+              ? 'Đã bật công khai Góc Avatar (lưu tạm cục bộ do chưa đồng bộ được bảng site_settings)'
+              : 'Đã khóa Góc Avatar (Sắp ra mắt — lưu tạm cục bộ)'
+          );
+        }
+      } finally {
+        setIsUpdatingAvatarFlag(false);
+      }
+    },
+    [currentUser, showToast]
+  );
+
   // Tự động cập nhật tiến độ nhiệm vụ Góc Thợ Avatar từ các tương tác thật trên web
   const trackAvatarQuest = useCallback(
     (questId: AvatarQuestId, options?: { artisanId?: string }) => {
+      // Khi tính năng đang bị khóa: không làm phiền người dùng bằng Toast GP/nhiệm vụ
+      if (!isAvatarEnabledRef.current) return;
+
       const { nextProfile, justCompletedQuest } =
         incrementQuestProgressInProfile(
           avatarProfileRef.current,
@@ -651,10 +719,11 @@ export default function App() {
       setAvatarProfile(nextProfile);
       void saveAvatarProfile(nextProfile);
 
-      if (justCompletedQuest) {
+      if (justCompletedQuest && isAvatarEnabledRef.current) {
         const questMeta = AVATAR_QUESTS.find((q) => q.id === questId);
         if (questMeta) {
           window.setTimeout(() => {
+            if (!isAvatarEnabledRef.current) return;
             showToast(
               `✨ Hoàn thành nhiệm vụ "${questMeta.title}"! Vào Góc Avatar để nhận +${questMeta.gpReward} GP nhé!`
             );
@@ -956,15 +1025,17 @@ export default function App() {
     setIsLoadingAdminData(true);
     setAdminDbError(null);
     try {
-      const [artisanBundle, reports, accounts, allArticles] = await Promise.all([
-        fetchAllArtisansForAdmin(),
-        fetchStatusReportsDb(),
-        fetchAdminAccountsDb(),
-        fetchAllArticlesForAdminDb().catch((err) => {
-          setArticlesDbError(formatSupabaseError(err));
-          return null;
-        }),
-      ]);
+      const [artisanBundle, reports, accounts, allArticles, avatarFlag] =
+        await Promise.all([
+          fetchAllArtisansForAdmin(),
+          fetchStatusReportsDb(),
+          fetchAdminAccountsDb(),
+          fetchAllArticlesForAdminDb().catch((err) => {
+            setArticlesDbError(formatSupabaseError(err));
+            return null;
+          }),
+          loadAvatarFeatureFlag(),
+        ]);
       setArtisans(artisanBundle.approved);
       setPendingSuggestions(artisanBundle.pending);
       setDbTotalArtisansCount(artisanBundle.totalCount);
@@ -974,6 +1045,7 @@ export default function App() {
         setArticles(allArticles);
         setArticlesDbError(null);
       }
+      setIsAvatarEnabled(avatarFlag.enabled);
 
       // Đồng bộ lại thông tin & vai trò mới nhất của chính tài khoản đang đăng nhập
       setCurrentUser((prev) => {
@@ -2936,6 +3008,9 @@ export default function App() {
             isSeedingArticles={isSeedingArticles}
             isDbArtisansEmpty={isDbArtisansEmpty}
             dbError={adminDbError}
+            isAvatarEnabled={isAvatarEnabled}
+            isUpdatingAvatarFlag={isUpdatingAvatarFlag}
+            onToggleAvatarFeature={handleToggleAvatarFeature}
             onRefreshAdminData={() => void loadAdminData()}
             onSeedInitialArtisans={() => void handleSeedInitialArtisans()}
             onSeedInitialArticles={() => handleSeedInitialArticles()}
@@ -3181,8 +3256,11 @@ export default function App() {
         favoritesCount={savedArtisans.length}
         contributionsCount={userContributions.length}
         badgeEmoji={badgeSummary.highestUnlocked?.emoji ?? '🏅'}
-        avatarSnapshotUrl={avatarProfile.snapshotDataUrl}
-        claimableQuestsCount={claimableAvatarQuestsCount}
+        avatarSnapshotUrl={
+          isAvatarEnabled ? avatarProfile.snapshotDataUrl : null
+        }
+        claimableQuestsCount={isAvatarEnabled ? claimableAvatarQuestsCount : 0}
+        isAvatarEnabled={isAvatarEnabled}
         onOpenAuth={() => openAuthModal()}
         onOpenBadge={handleOpenBadgeModal}
         onOpenSaved={() => setSavedModalOpen(true)}
@@ -3204,8 +3282,13 @@ export default function App() {
           favoritesCount={savedArtisans.length}
           contributionsCount={userContributions.length}
           badgeEmoji={badgeSummary.highestUnlocked?.emoji ?? '🏅'}
-          avatarSnapshotUrl={avatarProfile.snapshotDataUrl}
-          claimableQuestsCount={claimableAvatarQuestsCount}
+          avatarSnapshotUrl={
+            isAvatarEnabled ? avatarProfile.snapshotDataUrl : null
+          }
+          claimableQuestsCount={
+            isAvatarEnabled ? claimableAvatarQuestsCount : 0
+          }
+          isAvatarEnabled={isAvatarEnabled}
           onGoHome={() => navigateToTab('home')}
           onSuggestArtisan={() => handleNavigateTab('suggest')}
           onOpenAuth={() => openAuthModal()}
@@ -3273,6 +3356,7 @@ export default function App() {
             </div>
             <SiteFooter
               currentUser={currentUser}
+              isAvatarEnabled={isAvatarEnabled}
               onNavigate={handleNavigateTab}
               onOpenAuth={() => openAuthModal()}
               onOpenAdmin={handleOpenAdmin}
@@ -4057,6 +4141,7 @@ export default function App() {
             </div>
             <SiteFooter
               currentUser={currentUser}
+              isAvatarEnabled={isAvatarEnabled}
               onNavigate={handleNavigateTab}
               onOpenAuth={() => openAuthModal()}
               onOpenAdmin={handleOpenAdmin}
@@ -4086,6 +4171,7 @@ export default function App() {
             </div>
             <SiteFooter
               currentUser={currentUser}
+              isAvatarEnabled={isAvatarEnabled}
               onNavigate={handleNavigateTab}
               onOpenAuth={() => openAuthModal()}
               onOpenAdmin={handleOpenAdmin}
@@ -4110,6 +4196,7 @@ export default function App() {
             </div>
             <SiteFooter
               currentUser={currentUser}
+              isAvatarEnabled={isAvatarEnabled}
               onNavigate={handleNavigateTab}
               onOpenAuth={() => openAuthModal()}
               onOpenAdmin={handleOpenAdmin}
@@ -4134,6 +4221,7 @@ export default function App() {
             </div>
             <SiteFooter
               currentUser={currentUser}
+              isAvatarEnabled={isAvatarEnabled}
               onNavigate={handleNavigateTab}
               onOpenAuth={() => openAuthModal()}
               onOpenAdmin={handleOpenAdmin}
@@ -4147,20 +4235,66 @@ export default function App() {
             className="h-full overflow-y-auto thin-scrollbar flex flex-col"
           >
             <div className="flex-1">
-              <AvatarStudioView
-                profile={avatarProfile}
-                currentUser={currentUser}
-                onSaveAvatarConfig={handleSaveAvatarConfig}
-                onUnlockItemWithGp={handleUnlockAvatarItem}
-                onClaimQuest={handleClaimAvatarQuest}
-                onEquipTitle={handleEquipAvatarTitle}
-                onNavigateAppTab={handleNavigateTab}
-                onRequestLogin={(prompt) => openAuthModal(prompt, 'login')}
-                onShowToast={showToast}
-              />
+              {isAvatarEnabled ||
+              (Boolean(
+                currentUser && canAccessAdminDashboard(currentUser.role)
+              ) &&
+                isAdminAvatarPreview) ? (
+                <>
+                  {!isAvatarEnabled && (
+                    <div className="bg-[#EEF2FA] border-b border-dashed border-[#1B3B82]/30 px-4 py-2.5 text-xs text-[#1B3B82]">
+                      <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 font-semibold">
+                          <ShieldCheck className="w-4 h-4 shrink-0" />
+                          <span>
+                            Chế độ Xem trước Quản trị · Khách bên ngoài vẫn đang
+                            thấy màn hình &ldquo;Tính năng sắp ra mắt&rdquo;.
+                          </span>
+                        </span>
+                        <div className="flex items-center gap-3">
+                          <button
+                            type="button"
+                            onClick={() => setIsAdminAvatarPreview(false)}
+                            className="font-bold hover:underline"
+                          >
+                            Thoát xem trước
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleOpenAdmin}
+                            className="px-2.5 py-1 rounded-lg bg-[#1B3B82] text-[#F7F2E8] font-bold hover:bg-[#152F68] transition-colors"
+                          >
+                            Mở trang Quản trị
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                  <AvatarStudioView
+                    profile={avatarProfile}
+                    currentUser={currentUser}
+                    onSaveAvatarConfig={handleSaveAvatarConfig}
+                    onUnlockItemWithGp={handleUnlockAvatarItem}
+                    onClaimQuest={handleClaimAvatarQuest}
+                    onEquipTitle={handleEquipAvatarTitle}
+                    onNavigateAppTab={handleNavigateTab}
+                    onRequestLogin={(prompt) => openAuthModal(prompt, 'login')}
+                    onShowToast={showToast}
+                  />
+                </>
+              ) : (
+                <AvatarComingSoonView
+                  canPreviewAdmin={Boolean(
+                    currentUser && canAccessAdminDashboard(currentUser.role)
+                  )}
+                  onNavigate={handleNavigateTab}
+                  onEnableAdminPreview={() => setIsAdminAvatarPreview(true)}
+                />
+              )}
             </div>
             <SiteFooter
               currentUser={currentUser}
+              isAvatarEnabled={isAvatarEnabled}
               onNavigate={handleNavigateTab}
               onOpenAuth={() => openAuthModal()}
               onOpenAdmin={handleOpenAdmin}
@@ -4190,6 +4324,7 @@ export default function App() {
             </div>
             <SiteFooter
               currentUser={currentUser}
+              isAvatarEnabled={isAvatarEnabled}
               onNavigate={handleNavigateTab}
               onOpenAuth={() => openAuthModal()}
               onOpenAdmin={handleOpenAdmin}
@@ -4202,7 +4337,8 @@ export default function App() {
       <MobileBottomNav
         activeTab={activeTab}
         onChangeTab={handleNavigateTab}
-        claimableQuestsCount={claimableAvatarQuestsCount}
+        claimableQuestsCount={isAvatarEnabled ? claimableAvatarQuestsCount : 0}
+        isAvatarEnabled={isAvatarEnabled}
       />
 
       {/* Soft Auth Modal: chỉ mở khi khách bấm Đăng nhập hoặc các hành động tương tác */}

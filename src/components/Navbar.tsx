@@ -7,6 +7,7 @@ import {
   History,
   Home,
   Info,
+  Lock,
   LogOut,
   Menu,
   Newspaper,
@@ -29,6 +30,7 @@ interface AccountMenuProps {
   currentUser: AdminAccount;
   badgeEmoji?: string | null;
   avatarSnapshotUrl?: string | null;
+  isAvatarEnabled?: boolean;
   favoritesCount: number;
   contributionsCount: number;
   pendingCount?: number;
@@ -46,6 +48,7 @@ export function AccountMenuDropdown({
   currentUser,
   badgeEmoji,
   avatarSnapshotUrl,
+  isAvatarEnabled = false,
   favoritesCount,
   contributionsCount,
   pendingCount = 0,
@@ -103,14 +106,14 @@ export function AccountMenuDropdown({
           className={`rounded-full overflow-hidden flex items-center justify-center font-bold text-[#F7F2E8] shrink-0 ${
             compact ? 'w-6 h-6 text-[11px]' : 'w-6.5 h-6.5 text-xs'
           } ${
-            avatarSnapshotUrl
+            isAvatarEnabled && avatarSnapshotUrl
               ? 'bg-[#E7F7F2] ring-1 ring-[#D46534]/35'
               : canManage
                 ? 'bg-[#1B3B82]'
                 : 'bg-[#D46534]'
           }`}
         >
-          {avatarSnapshotUrl ? (
+          {isAvatarEnabled && avatarSnapshotUrl ? (
             <img
               src={avatarSnapshotUrl}
               alt={`Avatar của ${displayName}`}
@@ -171,18 +174,31 @@ export function AccountMenuDropdown({
               <button
                 type="button"
                 role="menuitem"
+                title={isAvatarEnabled ? 'Góc Thợ Avatar' : 'Sắp ra mắt'}
                 onClick={() => {
                   setOpen(false);
                   onOpenAvatar();
                 }}
-                className="w-full min-h-[40px] px-3 py-2 rounded-xl text-left text-xs font-bold text-[#1B3B82] bg-[#F7F2E8] hover:bg-[#EFE7D7] flex items-center justify-between gap-2 transition-colors"
+                className={`w-full min-h-[40px] px-3 py-2 rounded-xl text-left text-xs font-bold flex items-center justify-between gap-2 transition-colors ${
+                  isAvatarEnabled
+                    ? 'text-[#1B3B82] bg-[#F7F2E8] hover:bg-[#EFE7D7]'
+                    : 'text-[#615D57] bg-[#F7F2E8]/70 hover:bg-[#EFE7D7] opacity-80'
+                }`}
               >
                 <span className="inline-flex items-center gap-2.5">
-                  <Sparkles className="w-4 h-4 text-[#D46534]" />
+                  {isAvatarEnabled ? (
+                    <Sparkles className="w-4 h-4 text-[#D46534]" />
+                  ) : (
+                    <Lock className="w-3.5 h-3.5 text-[#8A8177]" />
+                  )}
                   <span>Góc Thợ Avatar</span>
                 </span>
-                <span className="font-mono text-[10px] font-bold uppercase text-[#D46534]">
-                  2D
+                <span
+                  className={`font-mono text-[10px] font-bold uppercase ${
+                    isAvatarEnabled ? 'text-[#D46534]' : 'text-[#8A8177]'
+                  }`}
+                >
+                  {isAvatarEnabled ? '2D' : 'Sắp ra mắt'}
                 </span>
               </button>
             )}
@@ -312,6 +328,7 @@ interface NavbarProps {
   badgeEmoji?: string | null;
   avatarSnapshotUrl?: string | null;
   claimableQuestsCount?: number;
+  isAvatarEnabled?: boolean;
   onOpenAuth: () => void;
   onOpenBadge: () => void;
   onOpenSaved: () => void;
@@ -353,6 +370,7 @@ export function DesktopNavbar({
   badgeEmoji,
   avatarSnapshotUrl,
   claimableQuestsCount = 0,
+  isAvatarEnabled = false,
   onOpenAuth,
   onOpenBadge,
   onOpenSaved,
@@ -384,26 +402,38 @@ export function DesktopNavbar({
       <nav aria-label="Điều hướng chính" className="flex items-center gap-6">
         {DESKTOP_NAV_ITEMS.map(({ id, label }) => {
           const isActive = isNavItemActive(id, activeTab);
+          const isLockedAvatar = id === 'avatar' && !isAvatarEnabled;
           return (
             <button
               key={id}
               type="button"
+              title={isLockedAvatar ? 'Sắp ra mắt' : undefined}
               onClick={() => onChangeTab(id)}
               className={`relative py-2 text-sm whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B3B82] rounded ${
                 isActive
                   ? 'text-[#1B3B82] font-bold'
                   : 'text-[#615D57] hover:text-[#25292E] font-medium'
-              }`}
+              } ${isLockedAvatar ? 'opacity-75' : ''}`}
             >
-              {id === 'avatar' && (
-                <Sparkles className="w-3.5 h-3.5 text-[#D46534]" />
-              )}
+              {id === 'avatar' &&
+                (isAvatarEnabled ? (
+                  <Sparkles className="w-3.5 h-3.5 text-[#D46534]" />
+                ) : (
+                  <Lock className="w-3.5 h-3.5 text-[#8A8177]" />
+                ))}
               <span>{label}</span>
-              {id === 'avatar' && claimableQuestsCount > 0 && (
-                <span className="px-1.5 py-0.5 rounded-full bg-[#D46534] text-white font-mono text-[10px] leading-none font-bold">
-                  {claimableQuestsCount}
+              {isLockedAvatar && (
+                <span className="text-[10px] font-mono uppercase tracking-wide text-[#8A8177] hidden xl:inline">
+                  · Sắp ra mắt
                 </span>
               )}
+              {id === 'avatar' &&
+                isAvatarEnabled &&
+                claimableQuestsCount > 0 && (
+                  <span className="px-1.5 py-0.5 rounded-full bg-[#D46534] text-white font-mono text-[10px] leading-none font-bold">
+                    {claimableQuestsCount}
+                  </span>
+                )}
               {isActive && (
                 <span className="absolute left-0 right-0 -bottom-[19px] h-[2.5px] rounded-full bg-[#B93818]" />
               )}
@@ -419,6 +449,7 @@ export function DesktopNavbar({
             currentUser={currentUser}
             badgeEmoji={badgeEmoji}
             avatarSnapshotUrl={avatarSnapshotUrl}
+            isAvatarEnabled={isAvatarEnabled}
             favoritesCount={favoritesCount}
             contributionsCount={contributionsCount}
             pendingCount={pendingCount}
@@ -456,6 +487,7 @@ export function MobileTopHeader({
   contributionsCount,
   badgeEmoji,
   avatarSnapshotUrl,
+  isAvatarEnabled = false,
   onGoHome,
   onSuggestArtisan,
   onOpenAuth,
@@ -506,6 +538,7 @@ export function MobileTopHeader({
               currentUser={currentUser}
               badgeEmoji={badgeEmoji}
               avatarSnapshotUrl={avatarSnapshotUrl}
+              isAvatarEnabled={isAvatarEnabled}
               favoritesCount={favoritesCount}
               contributionsCount={contributionsCount}
               pendingCount={pendingCount}
@@ -564,10 +597,12 @@ export function MobileTopHeader({
             <nav className="p-3 space-y-1 flex-1 overflow-y-auto">
               {DESKTOP_NAV_ITEMS.map(({ id, label }) => {
                 const active = isNavItemActive(id, activeTab);
+                const isLockedAvatar = id === 'avatar' && !isAvatarEnabled;
                 return (
                   <button
                     key={id}
                     type="button"
+                    title={isLockedAvatar ? 'Sắp ra mắt' : undefined}
                     onClick={() => {
                       setDrawerOpen(false);
                       onChangeTab(id);
@@ -576,12 +611,36 @@ export function MobileTopHeader({
                       active
                         ? 'bg-[#1B3B82] text-[#F7F2E8]'
                         : 'text-[#25292E] hover:bg-white'
-                    }`}
+                    } ${isLockedAvatar ? 'opacity-75' : ''}`}
                   >
-                    <span>{label}</span>
-                    {active && (
+                    <span className="inline-flex items-center gap-2">
+                      {id === 'avatar' &&
+                        (isAvatarEnabled ? (
+                          <Sparkles
+                            className={`w-4 h-4 ${
+                              active ? 'text-[#F6C86E]' : 'text-[#D46534]'
+                            }`}
+                          />
+                        ) : (
+                          <Lock
+                            className={`w-3.5 h-3.5 ${
+                              active ? 'text-[#F7F2E8]/80' : 'text-[#8A8177]'
+                            }`}
+                          />
+                        ))}
+                      <span>{label}</span>
+                    </span>
+                    {isLockedAvatar ? (
+                      <span
+                        className={`font-mono text-[10px] uppercase ${
+                          active ? 'text-[#F7F2E8]/80' : 'text-[#8A8177]'
+                        }`}
+                      >
+                        Sắp ra mắt
+                      </span>
+                    ) : active ? (
                       <span className="w-1.5 h-1.5 rounded-full bg-[#D46534]" />
-                    )}
+                    ) : null}
                   </button>
                 );
               })}
@@ -611,11 +670,19 @@ export function MobileBottomNav({
   activeTab,
   onChangeTab,
   claimableQuestsCount = 0,
-}: Pick<NavbarProps, 'activeTab' | 'onChangeTab' | 'claimableQuestsCount'>) {
+  isAvatarEnabled = false,
+}: Pick<
+  NavbarProps,
+  'activeTab' | 'onChangeTab' | 'claimableQuestsCount' | 'isAvatarEnabled'
+>) {
   const tabs: { id: AppTab; label: string; Icon: typeof Compass }[] = [
     { id: 'home', label: 'Trang chủ', Icon: Home },
     { id: 'explore', label: 'Bản đồ', Icon: Compass },
-    { id: 'avatar', label: 'Avatar', Icon: Sparkles },
+    {
+      id: 'avatar',
+      label: 'Avatar',
+      Icon: isAvatarEnabled ? Sparkles : Lock,
+    },
     { id: 'news', label: 'Bản tin', Icon: Newspaper },
     { id: 'community', label: 'Cộng đồng', Icon: Users },
     { id: 'about', label: 'Dự án', Icon: Info },
@@ -630,25 +697,32 @@ export function MobileBottomNav({
       <div className="grid grid-cols-6 h-16">
         {tabs.map(({ id, label, Icon }) => {
           const isActive = isNavItemActive(id, activeTab);
+          const isLockedAvatar = id === 'avatar' && !isAvatarEnabled;
           return (
             <button
               key={id}
               type="button"
+              title={isLockedAvatar ? 'Sắp ra mắt' : undefined}
               onClick={() => onChangeTab(id)}
               className={`relative min-h-[44px] flex flex-col items-center justify-center gap-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#1B3B82] ${
                 isActive ? 'text-[#1B3B82]' : 'text-[#615D57]'
-              }`}
+              } ${isLockedAvatar ? 'opacity-75' : ''}`}
             >
               {isActive && (
                 <span className="absolute top-0 left-2 right-2 h-[2px] rounded-full bg-[#B93818]" />
               )}
               <span className="relative">
-                <Icon className="w-[19px] h-[19px]" strokeWidth={isActive ? 2.3 : 1.8} />
-                {id === 'avatar' && claimableQuestsCount > 0 && (
-                  <span className="absolute -top-1 -right-2 px-1 min-w-[14px] h-[14px] rounded-full bg-[#D46534] text-white font-mono text-[9px] font-bold flex items-center justify-center">
-                    {claimableQuestsCount}
-                  </span>
-                )}
+                <Icon
+                  className="w-[19px] h-[19px]"
+                  strokeWidth={isActive ? 2.3 : 1.8}
+                />
+                {id === 'avatar' &&
+                  isAvatarEnabled &&
+                  claimableQuestsCount > 0 && (
+                    <span className="absolute -top-1 -right-2 px-1 min-w-[14px] h-[14px] rounded-full bg-[#D46534] text-white font-mono text-[9px] font-bold flex items-center justify-center">
+                      {claimableQuestsCount}
+                    </span>
+                  )}
               </span>
               <span
                 className={`text-[10px] leading-none whitespace-nowrap ${

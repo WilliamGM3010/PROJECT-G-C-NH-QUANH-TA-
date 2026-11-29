@@ -1,4 +1,4 @@
-import { ArrowUpRight, Mail, ShieldCheck } from 'lucide-react';
+import { ArrowUpRight, Lock, Mail, ShieldCheck } from 'lucide-react';
 import {
   FTU_LOGO_SRC,
   GTQT_LOGO_SRC,
@@ -9,6 +9,7 @@ import { canAccessAdminDashboard } from '../utils/storage';
 
 interface SiteFooterProps {
   currentUser: AdminAccount | null;
+  isAvatarEnabled?: boolean;
   onNavigate: (tab: AppTab) => void;
   onOpenAuth: () => void;
   onOpenAdmin: () => void;
@@ -22,6 +23,7 @@ interface SiteFooterProps {
  */
 export function SiteFooter({
   currentUser,
+  isAvatarEnabled = false,
   onNavigate,
   onOpenAuth,
   onOpenAdmin,
@@ -111,10 +113,23 @@ export function SiteFooter({
               <li>
                 <button
                   type="button"
+                  title={isAvatarEnabled ? undefined : 'Sắp ra mắt'}
                   onClick={() => onNavigate('avatar')}
-                  className="hover:text-[#D46534] transition-colors font-semibold text-[#1B3B82]"
+                  className={`inline-flex items-center gap-1.5 hover:text-[#D46534] transition-colors ${
+                    isAvatarEnabled
+                      ? 'font-semibold text-[#1B3B82]'
+                      : 'text-[#615D57] opacity-75'
+                  }`}
                 >
-                  Góc Thợ Avatar
+                  {!isAvatarEnabled && (
+                    <Lock className="w-3 h-3 text-[#8A8177] shrink-0" />
+                  )}
+                  <span>Góc Thợ Avatar</span>
+                  {!isAvatarEnabled && (
+                    <span className="font-mono text-[10px] text-[#8A8177]">
+                      · Sắp ra mắt
+                    </span>
+                  )}
                 </button>
               </li>
               <li>
