@@ -18,8 +18,6 @@ import {
 import type { BgMusicSettings } from '../services/siteSettingsService';
 import type { AppTab } from '../types/artisan';
 
-const VOLUME_STORAGE_KEY = 'gtqt_music_volume';
-const PAUSED_STORAGE_KEY = 'gtqt_music_paused';
 const FALLBACK_COVER_SRC = '/logo-gtqt.jpg';
 const MAX_CONSECUTIVE_ERRORS = 12;
 
@@ -128,40 +126,9 @@ function loadYouTubeIframeAPI(): Promise<YTNamespace> {
   return ytApiPromise;
 }
 
-function readStoredVolume(): number | null {
-  try {
-    const raw = window.localStorage.getItem(VOLUME_STORAGE_KEY);
-    if (raw === null) return null;
-    const num = Number(raw);
-    if (!Number.isFinite(num)) return null;
-    return Math.max(0, Math.min(100, Math.round(num)));
-  } catch {
-    return null;
-  }
-}
-
-function saveStoredVolume(vol: number): void {
-  try {
-    window.localStorage.setItem(VOLUME_STORAGE_KEY, String(vol));
-  } catch {
-    // Bỏ qua
-  }
-}
-
-function readUserPausedPref(): boolean {
-  try {
-    return window.localStorage.getItem(PAUSED_STORAGE_KEY) === 'true';
-  } catch {
-    return false;
-  }
-}
-
-function saveUserPausedPref(paused: boolean): void {
-  try {
-    window.localStorage.setItem(PAUSED_STORAGE_KEY, paused ? 'true' : 'false');
-  } catch {
-    // Bỏ qua
-  }
+function normalizeVolume(value: number | undefined, fallback = 35): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+  return Math.max(0, Math.min(100, Math.round(value)));
 }
 
 function cleanYoutubeAuthor(author: string | undefined): string {
@@ -189,15 +156,15 @@ export function BackgroundMusicPlayer({
 }: BackgroundMusicPlayerProps) {
   const isActive = Boolean(settings.enabled && settings.playlistId);
 
+  const defaultSessionVolume = normalizeVolume(settings.defaultVolume, 35);
+
   const [isReady, setIsReady] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
   const [isShuffled, setIsShuffled] = useState(false);
   const [isLooping, setIsLooping] = useState(true);
-  const [volume, setVolume] = useState<number>(
-    () => readStoredVolume() ?? (settings.defaultVolume || 35)
-  );
-  const [isMuted, setIsMuted] = useState<boolean>(false);
+  const [volume, setVolume] = useState<number>(defaultSessionVolume);
+  const [isMuted, setIsMuted] = useState<boolean>(defaultSessionVolume === 0);
   const [track, setTrack] = useState<TrackMeta>({
     videoId: '',
     title: 'Đang tải danh sách nhạc...',
@@ -212,44 +179,53 @@ export function BackgroundMusicPlayer({
   const closeTimerRef = useRef<number | null>(null);
   const copiedTimerRef = useRef<number | null>(null);
   const isDraggingVolumeRef = useRef(false);
+  const userAdjustedVolumeRef = useRef(false);
+  const userPausedManuallyRef = useRef(false);
+  const autoStartedRef = useRef(false);
+  const removeGestureListenersRef = useRef<(() => void) | null>(null);
   const lastNonZeroVolumeRef = useRef<number>(
-    readStoredVolume() || settings.defaultVolume || 35
+    defaultSessionVolume > 0 ? defaultSessionVolume : 35
   );
   const consecutiveErrorsRef = useRef<number>(0);
   const isLoopingRef = useRef(isLooping);
   isLoopingRef.current = isLooping;
   const volumeRef = useRef(volume);
   volumeRef.current = volume;
+  const isMutedRef = useRef(isMuted);
+  isMutedRef.current = isMuted;
+  const defaultVolumeRef = useRef(defaultSessionVolume);
+  defaultVolumeRef.current = defaultSessionVolume;
 
   const effectiveVolume = isMuted ? 0 : volume;
 
-  // Đồng bộ defaultVolume từ Admin nếu người dùng chưa tự chỉnh âm lượng riêng
+  const clearGestureListeners = useCallback(() => {
+    if (removeGestureListenersRef.current) {
+      removeGestureListenersRef.current();
+      removeGestureListenersRef.current = null;
+    }
+  }, []);
+
+  // Cập nhật defaultVolume từ cấu hình Admin trong phiên hiện tại nếu người dùng chưa tự chỉnh thanh âm lượng
   useEffect(() => {
-    if (readStoredVolume() === null) {
-      const nextDefault = Math.max(
-        0,
-        Math.min(100, settings.defaultVolume || 35)
-      );
-      setVolume(nextDefault);
-      if (nextDefault > 0) {
-        lastNonZeroVolumeRef.current = nextDefault;
-      }
-      if (playerRef.current && isReady) {
-        try {
-          playerRef.current.setVolume(nextDefault);
-          if (nextDefault === 0) {
-            playerRef.current.mute();
-            setIsMuted(true);
-          } else {
-            playerRef.current.unMute();
-            setIsMuted(false);
-          }
-        } catch {
-          // Bỏ qua nếu player chưa sẵn sàng
+    if (userAdjustedVolumeRef.current) return;
+    setVolume(defaultSessionVolume);
+    setIsMuted(defaultSessionVolume === 0);
+    if (defaultSessionVolume > 0) {
+      lastNonZeroVolumeRef.current = defaultSessionVolume;
+    }
+    if (playerRef.current && isReady) {
+      try {
+        playerRef.current.setVolume(defaultSessionVolume);
+        if (defaultSessionVolume === 0) {
+          playerRef.current.mute();
+        } else {
+          playerRef.current.unMute();
         }
+      } catch {
+        // Bỏ qua nếu player chưa sẵn sàng
       }
     }
-  }, [settings.defaultVolume, isReady]);
+  }, [defaultSessionVolume, isReady]);
 
   const syncTrackMetadata = useCallback((player: YTPlayerInstance) => {
     try {
@@ -280,9 +256,10 @@ export function BackgroundMusicPlayer({
     }
   }, [track.videoId]);
 
-  // Khởi tạo & dọn dẹp YT.Player theo playlistId + enabled
+  // Khởi tạo & dọn dẹp YT.Player độc lập theo từng phiên (tự động phát mặc định từ playlist gốc)
   useEffect(() => {
     if (!isActive || !settings.playlistId) {
+      clearGestureListeners();
       if (playerRef.current) {
         try {
           playerRef.current.destroy();
@@ -298,45 +275,62 @@ export function BackgroundMusicPlayer({
     }
 
     let cancelled = false;
-    let removeGestureListeners: (() => void) | null = null;
+    let autoplayCheckTimer: number | null = null;
     consecutiveErrorsRef.current = 0;
+    userPausedManuallyRef.current = false;
+    autoStartedRef.current = false;
 
     const attachFirstGestureAutoplay = (player: YTPlayerInstance) => {
-      if (removeGestureListeners) return;
+      if (
+        removeGestureListenersRef.current ||
+        userPausedManuallyRef.current ||
+        autoStartedRef.current
+      ) {
+        return;
+      }
 
       const triggerOnGesture = () => {
-        if (removeGestureListeners) {
-          removeGestureListeners();
-          removeGestureListeners = null;
+        if (
+          cancelled ||
+          userPausedManuallyRef.current ||
+          autoStartedRef.current
+        ) {
+          clearGestureListeners();
+          return;
         }
-        if (cancelled || readUserPausedPref()) return;
         try {
+          const playingState = window.YT?.PlayerState?.PLAYING ?? 1;
           const state = player.getPlayerState();
-          if (state !== 1) {
-            if (volumeRef.current > 0) {
-              player.unMute();
-              player.setVolume(volumeRef.current);
-            }
-            player.playVideo();
+          if (state === playingState) {
+            autoStartedRef.current = true;
+            clearGestureListeners();
+            return;
           }
+          const currentVol = volumeRef.current;
+          if (!isMutedRef.current && currentVol > 0) {
+            player.unMute();
+            player.setVolume(currentVol);
+          } else {
+            player.setVolume(0);
+            player.mute();
+          }
+          player.playVideo();
         } catch {
-          // Bỏ qua
+          // Bỏ qua nếu player chưa hoàn tất tương tác
         }
       };
 
       const events: (keyof WindowEventMap)[] = [
+        'pointerdown',
         'click',
         'touchstart',
         'keydown',
       ];
       events.forEach((evt) =>
-        window.addEventListener(evt, triggerOnGesture, {
-          passive: true,
-          capture: true,
-        })
+        window.addEventListener(evt, triggerOnGesture, { capture: true })
       );
 
-      removeGestureListeners = () => {
+      removeGestureListenersRef.current = () => {
         events.forEach((evt) =>
           window.removeEventListener(evt, triggerOnGesture, { capture: true })
         );
@@ -362,8 +356,6 @@ export function BackgroundMusicPlayer({
         const targetNode = document.createElement('div');
         playerMountRef.current.appendChild(targetNode);
 
-        const initialVol = readStoredVolume() ?? (settings.defaultVolume || 35);
-
         const player = new YT.Player(targetNode, {
           width: 1,
           height: 1,
@@ -386,35 +378,51 @@ export function BackgroundMusicPlayer({
               setIsReady(true);
 
               try {
-                p.setVolume(initialVol);
-                setVolume(initialVol);
-                if (initialVol === 0) {
+                const startVol = userAdjustedVolumeRef.current
+                  ? volumeRef.current
+                  : defaultVolumeRef.current;
+                p.setLoop(true);
+                setIsLooping(true);
+                if (startVol === 0) {
+                  p.setVolume(0);
                   p.mute();
+                  setVolume(0);
                   setIsMuted(true);
                 } else {
                   p.unMute();
+                  p.setVolume(startVol);
+                  setVolume(startVol);
                   setIsMuted(false);
                 }
-                p.setLoop(true);
-                setIsLooping(true);
                 syncTrackMetadata(p);
 
-                const userPaused = readUserPausedPref();
-                if (!userPaused) {
-                  p.playVideo();
-                  // Kiểm tra sau 700ms: nếu trình duyệt chặn autoplay, chờ tương tác đầu tiên
-                  window.setTimeout(() => {
-                    if (cancelled || readUserPausedPref()) return;
+                // Luôn chủ động phát ngay khi vào trang
+                p.playVideo();
+
+                const playingState = window.YT?.PlayerState?.PLAYING ?? 1;
+                if (p.getPlayerState?.() === playingState) {
+                  autoStartedRef.current = true;
+                  setIsPlaying(true);
+                  clearGestureListeners();
+                } else {
+                  // Gắn listener tương tác toàn trang để mở khóa mượt nếu Chrome/Safari chặn autoplay
+                  attachFirstGestureAutoplay(p);
+                  autoplayCheckTimer = window.setTimeout(() => {
+                    if (
+                      cancelled ||
+                      userPausedManuallyRef.current ||
+                      autoStartedRef.current
+                    ) {
+                      return;
+                    }
                     try {
-                      if (p.getPlayerState() !== 1) {
+                      if (p.getPlayerState?.() !== playingState) {
                         attachFirstGestureAutoplay(p);
                       }
                     } catch {
                       attachFirstGestureAutoplay(p);
                     }
-                  }, 700);
-                } else {
-                  setIsPlaying(false);
+                  }, 600);
                 }
               } catch {
                 // Bỏ qua nếu YouTube API chưa hoàn tất
@@ -423,24 +431,24 @@ export function BackgroundMusicPlayer({
             onStateChange: (event) => {
               if (cancelled) return;
               const state = event.data;
-              if (state === 1) {
-                // PLAYING
+              const PLAYING = window.YT?.PlayerState?.PLAYING ?? 1;
+              const PAUSED = window.YT?.PlayerState?.PAUSED ?? 2;
+              const BUFFERING = window.YT?.PlayerState?.BUFFERING ?? 3;
+              const CUED = window.YT?.PlayerState?.CUED ?? 5;
+              const ENDED = window.YT?.PlayerState?.ENDED ?? 0;
+
+              if (state === PLAYING) {
                 consecutiveErrorsRef.current = 0;
+                autoStartedRef.current = true;
                 setIsPlaying(true);
                 syncTrackMetadata(event.target);
-                if (removeGestureListeners) {
-                  removeGestureListeners();
-                  removeGestureListeners = null;
-                }
-              } else if (state === 2) {
-                // PAUSED
+                clearGestureListeners();
+              } else if (state === PAUSED) {
                 setIsPlaying(false);
                 syncTrackMetadata(event.target);
-              } else if (state === 3 || state === 5) {
-                // BUFFERING / CUED
+              } else if (state === BUFFERING || state === CUED) {
                 syncTrackMetadata(event.target);
-              } else if (state === 0) {
-                // ENDED
+              } else if (state === ENDED) {
                 if (isLoopingRef.current) {
                   try {
                     event.target.playVideoAt?.(0);
@@ -456,7 +464,7 @@ export function BackgroundMusicPlayer({
             onError: (event) => {
               if (cancelled) return;
               const code = event.data;
-              // Mã lỗi YouTube bị chặn nhúng / không tồn tại / tham số lỗi: 101, 150, 100, 2
+              // Mã lỗi YouTube bị chặn nhúng / không tồn tại / tham số lỗi: 100, 101, 150, 2
               if (
                 code === 101 ||
                 code === 150 ||
@@ -486,10 +494,10 @@ export function BackgroundMusicPlayer({
 
     return () => {
       cancelled = true;
-      if (removeGestureListeners) {
-        removeGestureListeners();
-        removeGestureListeners = null;
+      if (autoplayCheckTimer !== null) {
+        window.clearTimeout(autoplayCheckTimer);
       }
+      clearGestureListeners();
       if (playerRef.current) {
         try {
           playerRef.current.destroy();
@@ -499,7 +507,7 @@ export function BackgroundMusicPlayer({
         playerRef.current = null;
       }
     };
-  }, [isActive, settings.playlistId, syncTrackMetadata]);
+  }, [isActive, settings.playlistId, syncTrackMetadata, clearGestureListeners]);
 
   // Đóng popup khi chạm/click ra ngoài vùng widget
   useEffect(() => {
@@ -560,11 +568,13 @@ export function BackgroundMusicPlayer({
     if (!p) return;
     try {
       if (isPlaying) {
-        saveUserPausedPref(true);
+        userPausedManuallyRef.current = true;
+        clearGestureListeners();
         p.pauseVideo();
         setIsPlaying(false);
       } else {
-        saveUserPausedPref(false);
+        userPausedManuallyRef.current = false;
+        clearGestureListeners();
         if (!isMuted && volume > 0) {
           p.unMute();
           p.setVolume(volume);
@@ -575,39 +585,41 @@ export function BackgroundMusicPlayer({
     } catch {
       // Bỏ qua
     }
-  }, [isMuted, isPlaying, volume]);
+  }, [clearGestureListeners, isMuted, isPlaying, volume]);
 
   const handlePrev = useCallback(() => {
     const p = playerRef.current;
     if (!p) return;
     try {
-      saveUserPausedPref(false);
+      userPausedManuallyRef.current = false;
+      clearGestureListeners();
       p.previousVideo();
       window.setTimeout(() => syncTrackMetadata(p), 350);
     } catch {
       // Bỏ qua
     }
-  }, [syncTrackMetadata]);
+  }, [clearGestureListeners, syncTrackMetadata]);
 
   const handleNext = useCallback(() => {
     const p = playerRef.current;
     if (!p) return;
     try {
-      saveUserPausedPref(false);
+      userPausedManuallyRef.current = false;
+      clearGestureListeners();
       p.nextVideo();
       window.setTimeout(() => syncTrackMetadata(p), 350);
     } catch {
       // Bỏ qua
     }
-  }, [syncTrackMetadata]);
+  }, [clearGestureListeners, syncTrackMetadata]);
 
   const handleToggleMute = useCallback(() => {
     const p = playerRef.current;
+    userAdjustedVolumeRef.current = true;
     if (isMuted || volume === 0) {
       const restored = Math.max(10, lastNonZeroVolumeRef.current || 35);
       setIsMuted(false);
       setVolume(restored);
-      saveStoredVolume(restored);
       if (p) {
         try {
           p.unMute();
@@ -631,8 +643,8 @@ export function BackgroundMusicPlayer({
 
   const handleVolumeChange = useCallback((nextVal: number) => {
     const clamped = Math.max(0, Math.min(100, Math.round(nextVal)));
+    userAdjustedVolumeRef.current = true;
     setVolume(clamped);
-    saveStoredVolume(clamped);
     if (clamped > 0) {
       lastNonZeroVolumeRef.current = clamped;
       setIsMuted(false);
