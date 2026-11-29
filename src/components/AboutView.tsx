@@ -461,9 +461,9 @@ export function AboutView({
   };
 
   return (
-    <div className="bg-[#F7F2E8] text-[#25292E] overflow-x-hidden">
+    <div className="bg-[#F7F2E8] text-[#25292E] overflow-x-clip">
       {/* 1. THANH ĐIỀU HƯỚNG NHANH 4 CHƯƠNG */}
-      <div className="sticky top-3 z-30 flex justify-center px-4 pt-4 pointer-events-none">
+      <div className="sticky top-[68px] lg:top-[76px] z-30 flex justify-center px-4 pt-4 pointer-events-none">
         <nav
           aria-label="Điều hướng chương trang Về dự án"
           className="pointer-events-auto inline-flex items-center gap-1 p-1 rounded-full bg-white/92 backdrop-blur-md border border-[#E8DFD1] shadow-[0_6px_20px_rgba(37,41,46,0.08)] overflow-x-auto no-scrollbar max-w-full"

@@ -210,7 +210,6 @@ export default function App() {
   const [readingArticleKey, setReadingArticleKey] = useState<string | null>(
     initialRoute.articleKey
   );
-  const pageScrollRef = useRef<HTMLDivElement | null>(null);
 
   // 3 bảng cốt lõi đồng bộ với Supabase (fallback dữ liệu mẫu trong bộ nhớ nếu chưa cấu hình biến môi trường)
   const [artisans, setArtisans] = useState<Artisan[]>(() =>
@@ -621,7 +620,6 @@ export default function App() {
   const scrollPageToTop = useCallback(() => {
     if (typeof window === 'undefined') return;
     window.requestAnimationFrame(() => {
-      pageScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
       window.scrollTo({ top: 0, behavior: 'smooth' });
     });
   }, []);
@@ -3301,12 +3299,20 @@ export default function App() {
     setBadgeModalOpen(true);
   };
 
+  const isMapPage = activeTab === 'explore';
+
   return (
     <>
       {isAdminView ? (
         renderAdminView()
       ) : (
-        <div className="h-[100dvh] lg:h-screen flex flex-col bg-[#F7F2E8] text-[#25292E] overflow-hidden relative">
+        <div
+          className={
+            isMapPage
+              ? 'h-[100dvh] lg:h-screen flex flex-col bg-[#F7F2E8] text-[#25292E] overflow-hidden relative'
+              : 'min-h-screen flex flex-col bg-[#F7F2E8] text-[#25292E] relative'
+          }
+        >
       <div className="craft-paper-grain" aria-hidden="true" />
       {/* Desktop Top Navbar cố định (h-16) với nút Đăng nhập / Đăng ký hoặc Tài khoản */}
       <DesktopNavbar
@@ -3385,44 +3391,36 @@ export default function App() {
       )}
 
       {/* Nội dung chính */}
-      <main className="flex-1 min-h-0 relative overflow-hidden">
+      <main
+        className={
+          isMapPage
+            ? 'flex-1 min-h-0 relative overflow-hidden'
+            : 'flex-1 relative'
+        }
+      >
         {activeTab === 'home' && (
-          <div
-            ref={pageScrollRef}
-            className="h-full overflow-y-auto thin-scrollbar flex flex-col"
-          >
-            <div className="flex-1">
-              <HomeDiscoveryView
-                artisans={publicArtisans}
-                articles={articles}
-                revivedCount={revivedCount}
-                isLoading={isLoadingPublicData}
-                dbError={publicDbError}
-                gpsStatus={gpsStatus}
-                userLocation={userLocation}
-                selectedDistrict={selectedDistrict}
-                searchQuery={searchQuery}
-                onSearchQueryChange={setSearchQuery}
-                onSelectedDistrictChange={setSelectedDistrict}
-                onRequestGps={() => requestAutoGps(true)}
-                onRetryLoad={() => void loadPublicArtisans()}
-                onSelectArtisanOnMap={handleSelectArtisanFromHome}
-                onOpenArtisanProfile={handleOpenArtisanProfile}
-                onOpenFullMap={handleOpenFullMap}
-                onOpenArticle={(articleId) =>
-                  navigateToTab('news', { articleKey: articleId })
-                }
-                onNavigateTab={handleNavigateTab}
-              />
-            </div>
-            <SiteFooter
-              currentUser={currentUser}
-              isAvatarEnabled={isAvatarEnabled}
-              onNavigate={handleNavigateTab}
-              onOpenAuth={() => openAuthModal()}
-              onOpenAdmin={handleOpenAdmin}
-            />
-          </div>
+          <HomeDiscoveryView
+            artisans={publicArtisans}
+            articles={articles}
+            revivedCount={revivedCount}
+            isLoading={isLoadingPublicData}
+            dbError={publicDbError}
+            gpsStatus={gpsStatus}
+            userLocation={userLocation}
+            selectedDistrict={selectedDistrict}
+            searchQuery={searchQuery}
+            onSearchQueryChange={setSearchQuery}
+            onSelectedDistrictChange={setSelectedDistrict}
+            onRequestGps={() => requestAutoGps(true)}
+            onRetryLoad={() => void loadPublicArtisans()}
+            onSelectArtisanOnMap={handleSelectArtisanFromHome}
+            onOpenArtisanProfile={handleOpenArtisanProfile}
+            onOpenFullMap={handleOpenFullMap}
+            onOpenArticle={(articleId) =>
+              navigateToTab('news', { articleKey: articleId })
+            }
+            onNavigateTab={handleNavigateTab}
+          />
         )}
 
         {activeTab === 'explore' && (
@@ -4133,266 +4131,197 @@ export default function App() {
         )}
 
         {activeTab === 'artisan' && (
-          <div
-            ref={pageScrollRef}
-            className="h-full overflow-y-auto thin-scrollbar flex flex-col"
-          >
-            <div className="flex-1">
-              {selectedArtisan ? (
-                <CraftsmanProfileView
-                  artisan={selectedArtisan}
-                  distanceKm={getDistanceForArtisan(selectedArtisan)}
-                  userLocation={userLocation}
-                  travelMode={travelMode}
-                  userKudosKeys={kudosReactedMap[selectedArtisan.id] ?? []}
-                  approvedThankYouNotes={selectedArtisanApprovedThanks}
-                  isFavorite={favoriteIdsSet.has(selectedArtisan.id)}
-                  currentUserDisplayName={
-                    currentUser?.displayName || currentUser?.name || ''
-                  }
-                  onBackToMap={() =>
-                    navigateToTab('explore', { skipScroll: true })
-                  }
-                  onOpenOnMap={(artisan) =>
-                    navigateToTab('explore', {
-                      artisanId: artisan.id,
-                      skipScroll: true,
-                    })
-                  }
-                  onShare={handleShareArtisan}
-                  onToggleFavorite={(id) => void handleToggleFavorite(id)}
-                  onMarkRevived={handleMarkRevived}
-                  onSubmitThankYou={handleSubmitThankYou}
-                  onOpenQr={setQrModalArtisan}
-                  onOpenStatusReport={handleRequestStatusReport}
-                  onToggleKudos={handleToggleKudos}
-                  onAddPraise={handleAddPraise}
-                />
-              ) : isLoadingPublicData ? (
-                <div className="max-w-xl mx-auto px-4 py-24 text-center space-y-3">
-                  <Loader2 className="w-7 h-7 text-[#D46534] animate-spin mx-auto" />
-                  <p className="font-display text-base font-bold text-[#25292E]">
-                    Đang tải hồ sơ góc thợ...
+          <>
+            {selectedArtisan ? (
+              <CraftsmanProfileView
+                artisan={selectedArtisan}
+                distanceKm={getDistanceForArtisan(selectedArtisan)}
+                userLocation={userLocation}
+                travelMode={travelMode}
+                userKudosKeys={kudosReactedMap[selectedArtisan.id] ?? []}
+                approvedThankYouNotes={selectedArtisanApprovedThanks}
+                isFavorite={favoriteIdsSet.has(selectedArtisan.id)}
+                currentUserDisplayName={
+                  currentUser?.displayName || currentUser?.name || ''
+                }
+                onBackToMap={() =>
+                  navigateToTab('explore', { skipScroll: true })
+                }
+                onOpenOnMap={(artisan) =>
+                  navigateToTab('explore', {
+                    artisanId: artisan.id,
+                    skipScroll: true,
+                  })
+                }
+                onShare={handleShareArtisan}
+                onToggleFavorite={(id) => void handleToggleFavorite(id)}
+                onMarkRevived={handleMarkRevived}
+                onSubmitThankYou={handleSubmitThankYou}
+                onOpenQr={setQrModalArtisan}
+                onOpenStatusReport={handleRequestStatusReport}
+                onToggleKudos={handleToggleKudos}
+                onAddPraise={handleAddPraise}
+              />
+            ) : isLoadingPublicData ? (
+              <div className="max-w-xl mx-auto px-4 py-24 text-center space-y-3">
+                <Loader2 className="w-7 h-7 text-[#D46534] animate-spin mx-auto" />
+                <p className="font-display text-base font-bold text-[#25292E]">
+                  Đang tải hồ sơ góc thợ...
+                </p>
+              </div>
+            ) : (
+              <div className="max-w-xl mx-auto px-4 py-20 text-center space-y-4">
+                <div className="w-14 h-14 rounded-2xl bg-[#FDF0E9] text-[#D46534] flex items-center justify-center mx-auto">
+                  <MapPin className="w-7 h-7" />
+                </div>
+                <div className="space-y-1.5">
+                  <h2 className="font-display text-xl font-bold text-[#25292E]">
+                    Không tìm thấy hồ sơ góc thợ này
+                  </h2>
+                  <p className="text-sm text-[#615D57]">
+                    Có thể đường dẫn đã thay đổi hoặc cô chú vừa tạm ẩn khỏi
+                    bản đồ công khai.
                   </p>
                 </div>
-              ) : (
-                <div className="max-w-xl mx-auto px-4 py-20 text-center space-y-4">
-                  <div className="w-14 h-14 rounded-2xl bg-[#FDF0E9] text-[#D46534] flex items-center justify-center mx-auto">
-                    <MapPin className="w-7 h-7" />
-                  </div>
-                  <div className="space-y-1.5">
-                    <h2 className="font-display text-xl font-bold text-[#25292E]">
-                      Không tìm thấy hồ sơ góc thợ này
-                    </h2>
-                    <p className="text-sm text-[#615D57]">
-                      Có thể đường dẫn đã thay đổi hoặc cô chú vừa tạm ẩn khỏi
-                      bản đồ công khai.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => navigateToTab('explore', { skipScroll: true })}
-                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#D46534] hover:bg-[#BC5326] text-white text-sm font-semibold transition-colors"
-                  >
-                    <ArrowLeft className="w-4 h-4" />
-                    <span>Quay về Bản đồ thợ</span>
-                  </button>
-                </div>
-              )}
-            </div>
-            <SiteFooter
-              currentUser={currentUser}
-              isAvatarEnabled={isAvatarEnabled}
-              onNavigate={handleNavigateTab}
-              onOpenAuth={() => openAuthModal()}
-              onOpenAdmin={handleOpenAdmin}
-            />
-          </div>
+                <button
+                  type="button"
+                  onClick={() => navigateToTab('explore', { skipScroll: true })}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#D46534] hover:bg-[#BC5326] text-white text-sm font-semibold transition-colors"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                  <span>Quay về Bản đồ thợ</span>
+                </button>
+              </div>
+            )}
+          </>
         )}
 
         {activeTab === 'news' && (
-          <div
-            ref={pageScrollRef}
-            className="h-full overflow-y-auto thin-scrollbar flex flex-col"
-          >
-            <div className="flex-1">
-              <NewsView
-                articles={articles}
-                artisans={publicArtisans}
-                selectedArticleKey={readingArticleKey}
-                onSelectArticle={handleSelectArticle}
-                isLoading={isLoadingArticles}
-                error={articlesDbError}
-                onRefresh={() => void loadPublicArticles()}
-                onOpenArtisanOnMap={(artisanId) =>
-                  navigateToTab('explore', { artisanId, skipScroll: true })
-                }
-                onOpenArtisanProfile={handleOpenArtisanProfile}
-              />
-            </div>
-            <SiteFooter
-              currentUser={currentUser}
-              isAvatarEnabled={isAvatarEnabled}
-              onNavigate={handleNavigateTab}
-              onOpenAuth={() => openAuthModal()}
-              onOpenAdmin={handleOpenAdmin}
-            />
-          </div>
+          <NewsView
+            articles={articles}
+            artisans={publicArtisans}
+            selectedArticleKey={readingArticleKey}
+            onSelectArticle={handleSelectArticle}
+            isLoading={isLoadingArticles}
+            error={articlesDbError}
+            onRefresh={() => void loadPublicArticles()}
+            onOpenArtisanOnMap={(artisanId) =>
+              navigateToTab('explore', { artisanId, skipScroll: true })
+            }
+            onOpenArtisanProfile={handleOpenArtisanProfile}
+          />
         )}
 
         {activeTab === 'community' && (
-          <div
-            ref={pageScrollRef}
-            className="h-full overflow-y-auto thin-scrollbar flex flex-col"
-          >
-            <div className="flex-1">
-              <CommunityView
-                currentUser={currentUser}
-                onRequestAuth={(prompt) => openAuthModal(prompt)}
-                onSubmitPendingSuggestion={handleSubmitPendingSuggestion}
-                onBackToExplore={() =>
-                  navigateToTab('explore', { skipScroll: true })
-                }
-              />
-            </div>
-            <SiteFooter
-              currentUser={currentUser}
-              isAvatarEnabled={isAvatarEnabled}
-              onNavigate={handleNavigateTab}
-              onOpenAuth={() => openAuthModal()}
-              onOpenAdmin={handleOpenAdmin}
-            />
-          </div>
+          <CommunityView
+            currentUser={currentUser}
+            onRequestAuth={(prompt) => openAuthModal(prompt)}
+            onSubmitPendingSuggestion={handleSubmitPendingSuggestion}
+            onBackToExplore={() =>
+              navigateToTab('explore', { skipScroll: true })
+            }
+          />
         )}
 
         {activeTab === 'suggest' && (
-          <div
-            ref={pageScrollRef}
-            className="h-full overflow-y-auto thin-scrollbar flex flex-col"
-          >
-            <div className="flex-1">
-              <SuggestArtisanView
-                currentUser={currentUser}
-                onRequestAuth={(prompt) => openAuthModal(prompt)}
-                onSubmitPendingSuggestion={handleSubmitPendingSuggestion}
-                onBackToExplore={() =>
-                  navigateToTab('explore', { skipScroll: true })
-                }
-              />
-            </div>
-            <SiteFooter
-              currentUser={currentUser}
-              isAvatarEnabled={isAvatarEnabled}
-              onNavigate={handleNavigateTab}
-              onOpenAuth={() => openAuthModal()}
-              onOpenAdmin={handleOpenAdmin}
-            />
-          </div>
+          <SuggestArtisanView
+            currentUser={currentUser}
+            onRequestAuth={(prompt) => openAuthModal(prompt)}
+            onSubmitPendingSuggestion={handleSubmitPendingSuggestion}
+            onBackToExplore={() =>
+              navigateToTab('explore', { skipScroll: true })
+            }
+          />
         )}
 
         {activeTab === 'avatar' && (
-          <div
-            ref={pageScrollRef}
-            className="h-full overflow-y-auto thin-scrollbar flex flex-col"
-          >
-            <div className="flex-1">
-              {isAvatarEnabled ||
-              (Boolean(
-                currentUser && canAccessAdminDashboard(currentUser.role)
-              ) &&
-                isAdminAvatarPreview) ? (
-                <>
-                  {!isAvatarEnabled && (
-                    <div className="bg-[#EEF2FA] border-b border-dashed border-[#1B3B82]/30 px-4 py-2.5 text-xs text-[#1B3B82]">
-                      <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-2">
-                        <span className="inline-flex items-center gap-1.5 font-semibold">
-                          <ShieldCheck className="w-4 h-4 shrink-0" />
-                          <span>
-                            Chế độ Xem trước Quản trị · Khách bên ngoài vẫn đang
-                            thấy màn hình &ldquo;Tính năng sắp ra mắt&rdquo;.
-                          </span>
+          <>
+            {isAvatarEnabled ||
+            (Boolean(
+              currentUser && canAccessAdminDashboard(currentUser.role)
+            ) &&
+              isAdminAvatarPreview) ? (
+              <>
+                {!isAvatarEnabled && (
+                  <div className="bg-[#EEF2FA] border-b border-dashed border-[#1B3B82]/30 px-4 py-2.5 text-xs text-[#1B3B82]">
+                    <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 font-semibold">
+                        <ShieldCheck className="w-4 h-4 shrink-0" />
+                        <span>
+                          Chế độ Xem trước Quản trị · Khách bên ngoài vẫn đang
+                          thấy màn hình &ldquo;Tính năng sắp ra mắt&rdquo;.
                         </span>
-                        <div className="flex items-center gap-3">
-                          <button
-                            type="button"
-                            onClick={() => setIsAdminAvatarPreview(false)}
-                            className="font-bold hover:underline"
-                          >
-                            Thoát xem trước
-                          </button>
-                          <button
-                            type="button"
-                            onClick={handleOpenAdmin}
-                            className="px-2.5 py-1 rounded-lg bg-[#1B3B82] text-[#F7F2E8] font-bold hover:bg-[#152F68] transition-colors"
-                          >
-                            Mở trang Quản trị
-                          </button>
-                        </div>
+                      </span>
+                      <div className="flex items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() => setIsAdminAvatarPreview(false)}
+                          className="font-bold hover:underline"
+                        >
+                          Thoát xem trước
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleOpenAdmin}
+                          className="px-2.5 py-1 rounded-lg bg-[#1B3B82] text-[#F7F2E8] font-bold hover:bg-[#152F68] transition-colors"
+                        >
+                          Mở trang Quản trị
+                        </button>
                       </div>
                     </div>
-                  )}
-                  <AvatarStudioView
-                    profile={avatarProfile}
-                    currentUser={currentUser}
-                    onSaveAvatarConfig={handleSaveAvatarConfig}
-                    onUnlockItemWithGp={handleUnlockAvatarItem}
-                    onClaimQuest={handleClaimAvatarQuest}
-                    onEquipTitle={handleEquipAvatarTitle}
-                    onNavigateAppTab={handleNavigateTab}
-                    onRequestLogin={(prompt) => openAuthModal(prompt, 'login')}
-                    onShowToast={showToast}
-                  />
-                </>
-              ) : (
-                <AvatarComingSoonView
-                  canPreviewAdmin={Boolean(
-                    currentUser && canAccessAdminDashboard(currentUser.role)
-                  )}
-                  onNavigate={handleNavigateTab}
-                  onEnableAdminPreview={() => setIsAdminAvatarPreview(true)}
+                  </div>
+                )}
+                <AvatarStudioView
+                  profile={avatarProfile}
+                  currentUser={currentUser}
+                  onSaveAvatarConfig={handleSaveAvatarConfig}
+                  onUnlockItemWithGp={handleUnlockAvatarItem}
+                  onClaimQuest={handleClaimAvatarQuest}
+                  onEquipTitle={handleEquipAvatarTitle}
+                  onNavigateAppTab={handleNavigateTab}
+                  onRequestLogin={(prompt) => openAuthModal(prompt, 'login')}
+                  onShowToast={showToast}
                 />
-              )}
-            </div>
-            <SiteFooter
-              currentUser={currentUser}
-              isAvatarEnabled={isAvatarEnabled}
-              onNavigate={handleNavigateTab}
-              onOpenAuth={() => openAuthModal()}
-              onOpenAdmin={handleOpenAdmin}
-            />
-          </div>
+              </>
+            ) : (
+              <AvatarComingSoonView
+                canPreviewAdmin={Boolean(
+                  currentUser && canAccessAdminDashboard(currentUser.role)
+                )}
+                onNavigate={handleNavigateTab}
+                onEnableAdminPreview={() => setIsAdminAvatarPreview(true)}
+              />
+            )}
+          </>
         )}
 
         {activeTab === 'about' && (
-          <div
-            ref={pageScrollRef}
-            className="h-full overflow-y-auto thin-scrollbar flex flex-col"
-          >
-            <div className="flex-1">
-              <AboutView
-                totalArtisans={publicArtisans.length}
-                revivedCount={revivedCount}
-                totalArticles={
-                  articles.filter((a) => a.status === 'published').length
-                }
-                districtsCount={
-                  new Set(
-                    publicArtisans.map((a) => a.district).filter(Boolean)
-                  ).size
-                }
-                onNavigate={handleNavigateTab}
-              />
-            </div>
-            <SiteFooter
-              currentUser={currentUser}
-              isAvatarEnabled={isAvatarEnabled}
-              onNavigate={handleNavigateTab}
-              onOpenAuth={() => openAuthModal()}
-              onOpenAdmin={handleOpenAdmin}
-            />
-          </div>
+          <AboutView
+            totalArtisans={publicArtisans.length}
+            revivedCount={revivedCount}
+            totalArticles={
+              articles.filter((a) => a.status === 'published').length
+            }
+            districtsCount={
+              new Set(
+                publicArtisans.map((a) => a.district).filter(Boolean)
+              ).size
+            }
+            onNavigate={handleNavigateTab}
+          />
         )}
       </main>
+
+      {/* Footer chung toàn web — luôn ẩn trên trang Bản đồ (/ban-do) */}
+      {!isMapPage && (
+        <SiteFooter
+          currentUser={currentUser}
+          isAvatarEnabled={isAvatarEnabled}
+          onNavigate={handleNavigateTab}
+          onOpenAuth={() => openAuthModal()}
+          onOpenAdmin={handleOpenAdmin}
+        />
+      )}
 
       {/* Mobile Bottom Navigation Bar */}
       <MobileBottomNav
