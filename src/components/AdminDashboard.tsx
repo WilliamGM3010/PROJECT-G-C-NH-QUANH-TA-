@@ -1,4 +1,11 @@
-import { useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+} from 'react';
 import {
   AlertTriangle,
   BarChart3,
@@ -19,12 +26,14 @@ import {
   Lock,
   LogOut,
   MapPin,
+  Music2,
   Newspaper,
   Plus,
   Printer,
   QrCode,
   Recycle,
   RefreshCw,
+  Save,
   Search,
   Shield,
   ShieldCheck,
@@ -35,12 +44,18 @@ import {
   UserCheck,
   UserPlus,
   Users,
+  Volume2,
   WifiOff,
   Wrench,
   X,
 } from 'lucide-react';
 import { CRAFT_CATEGORIES } from '../data/artisans';
 import { GTQT_LOGO_SRC } from '../data/team';
+import {
+  DEFAULT_BG_MUSIC_SETTINGS,
+  extractYoutubePlaylistId,
+  type BgMusicSettings,
+} from '../services/siteSettingsService';
 import type {
   AdminAccount,
   AdminRole,
@@ -158,6 +173,9 @@ interface AdminDashboardProps {
   isAvatarEnabled?: boolean;
   isUpdatingAvatarFlag?: boolean;
   onToggleAvatarFeature?: (nextEnabled: boolean) => Promise<void> | void;
+  bgMusicSettings?: BgMusicSettings;
+  isUpdatingBgMusic?: boolean;
+  onSaveBgMusicSettings?: (next: BgMusicSettings) => Promise<void> | void;
 }
 
 const REPORT_STATUS_LABEL: Record<
@@ -240,8 +258,60 @@ export function AdminDashboard({
   isAvatarEnabled = false,
   isUpdatingAvatarFlag = false,
   onToggleAvatarFeature,
+  bgMusicSettings = DEFAULT_BG_MUSIC_SETTINGS,
+  isUpdatingBgMusic = false,
+  onSaveBgMusicSettings,
 }: AdminDashboardProps) {
   const [activeTab, setActiveTab] = useState<AdminTabId>('overview');
+
+  // Form cài đặt Nhạc nền website (YouTube Playlist)
+  const [musicEnabledDraft, setMusicEnabledDraft] = useState<boolean>(
+    bgMusicSettings.enabled
+  );
+  const [musicPlaylistDraft, setMusicPlaylistDraft] = useState<string>(
+    bgMusicSettings.playlistId
+  );
+  const [musicVolumeDraft, setMusicVolumeDraft] = useState<number>(
+    bgMusicSettings.defaultVolume
+  );
+
+  useEffect(() => {
+    setMusicEnabledDraft(bgMusicSettings.enabled);
+    setMusicPlaylistDraft(bgMusicSettings.playlistId);
+    setMusicVolumeDraft(bgMusicSettings.defaultVolume);
+  }, [
+    bgMusicSettings.enabled,
+    bgMusicSettings.playlistId,
+    bgMusicSettings.defaultVolume,
+  ]);
+
+  const parsedMusicPlaylistId = useMemo(
+    () => extractYoutubePlaylistId(musicPlaylistDraft),
+    [musicPlaylistDraft]
+  );
+
+  const handleSaveBgMusic = async () => {
+    if (!onSaveBgMusicSettings) return;
+    const trimmed = musicPlaylistDraft.trim();
+    const extractedId = extractYoutubePlaylistId(trimmed);
+    if (musicEnabledDraft && !extractedId) {
+      onNotify(
+        'Vui lòng dán link hoặc mã ID Playlist YouTube hợp lệ (VD: PL...) trước khi bật nhạc nền.'
+      );
+      return;
+    }
+    if (trimmed && !extractedId) {
+      onNotify(
+        'Link hoặc mã Playlist YouTube chưa hợp lệ. Hãy kiểm tra lại tham số list=PL...'
+      );
+      return;
+    }
+    await onSaveBgMusicSettings({
+      enabled: musicEnabledDraft,
+      playlistId: extractedId,
+      defaultVolume: Math.max(0, Math.min(100, Math.round(musicVolumeDraft))),
+    });
+  };
 
   // Quản lý thợ: tìm kiếm, lọc trạng thái & lọc hồ sơ quá hạn > 30 ngày
   const [artisanSearch, setArtisanSearch] = useState('');
@@ -1098,6 +1168,186 @@ export function AdminDashboard({
                           }`}
                         />
                       </button>
+                    </div>
+                  )}
+                </div>
+
+                {/* Cài đặt Nhạc nền YouTube Playlist */}
+                <div className="pt-4 mt-2 border-t border-dashed border-[#E6D5C3] space-y-3.5">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-[#162442]">
+                          <Music2 className="w-4 h-4 text-[#D46534] shrink-0" />
+                          <span>Nhạc nền website (YouTube Playlist)</span>
+                        </span>
+                        {bgMusicSettings.enabled &&
+                        bgMusicSettings.playlistId ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#ECF3ED] text-[#4F6B54] border border-[#4F6B54]/25 text-[11px] font-bold">
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#4F6B54]" />
+                            <span>Đang bật nhạc nền</span>
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#F7F2E8] text-[#5C564E] border border-[#DFCBB5] text-[11px] font-bold">
+                            <span>Đang tắt</span>
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-[#5C564E] leading-relaxed">
+                        Phát nhạc tự động đồng bộ từ YouTube Playlist qua nút
+                        nhạc nổi góc dưới bên phải, xuyên suốt khi khách chuyển
+                        trang mà không cần API Key.
+                      </p>
+                    </div>
+
+                    {isSuperAdmin && onSaveBgMusicSettings && (
+                      <div className="flex items-center gap-2.5 shrink-0">
+                        <span className="text-[11px] font-semibold text-[#5C564E]">
+                          {musicEnabledDraft ? 'Bật nhạc nền' : 'Tắt nhạc nền'}
+                        </span>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={musicEnabledDraft}
+                          aria-label="Bật hoặc tắt nhạc nền website"
+                          disabled={isUpdatingBgMusic}
+                          onClick={() =>
+                            setMusicEnabledDraft((prev) => !prev)
+                          }
+                          className={`relative inline-flex h-7 w-13 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B3B82] focus-visible:ring-offset-2 disabled:opacity-60 ${
+                            musicEnabledDraft ? 'bg-[#4F6B54]' : 'bg-[#D6C8B6]'
+                          }`}
+                        >
+                          <span
+                            className={`pointer-events-none inline-block h-5.5 w-5.5 transform rounded-full bg-white shadow-sm transition-transform duration-200 ${
+                              musicEnabledDraft
+                                ? 'translate-x-6'
+                                : 'translate-x-0.5'
+                            }`}
+                          />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {isSuperAdmin && onSaveBgMusicSettings ? (
+                    <div className="rounded-xl bg-[#FDF8F2] border border-[#E6D5C3] p-3.5 sm:p-4 space-y-3.5">
+                      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-start">
+                        <div className="lg:col-span-7 space-y-1.5">
+                          <label
+                            htmlFor="admin-bg-music-playlist"
+                            className="block text-xs font-bold text-[#162442]"
+                          >
+                            Link hoặc ID Playlist YouTube
+                          </label>
+                          <input
+                            id="admin-bg-music-playlist"
+                            type="text"
+                            value={musicPlaylistDraft}
+                            onChange={(e) =>
+                              setMusicPlaylistDraft(e.target.value)
+                            }
+                            placeholder="https://www.youtube.com/playlist?list=PL..."
+                            className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-white border border-[#DFCBB5] focus:border-[#1B3B82] focus:outline-none text-xs sm:text-sm text-[#162442] placeholder:text-[#9A8E80]"
+                          />
+                          {musicPlaylistDraft.trim() ? (
+                            parsedMusicPlaylistId ? (
+                              <p className="text-[11px] text-[#4F6B54] flex items-center gap-1.5 flex-wrap">
+                                <span>Đã nhận diện mã Playlist:</span>
+                                <code className="font-mono font-semibold bg-[#ECF3ED] border border-[#4F6B54]/20 px-1.5 py-0.5 rounded text-[#2F4A34]">
+                                  {parsedMusicPlaylistId}
+                                </code>
+                              </p>
+                            ) : (
+                              <p className="text-[11px] text-[#B93818]">
+                                Chưa nhận diện được tham số{' '}
+                                <code className="font-mono">list=PL...</code>{' '}
+                                hợp lệ. Hãy kiểm tra lại đường dẫn playlist.
+                              </p>
+                            )
+                          ) : null}
+                        </div>
+
+                        <div className="lg:col-span-5 space-y-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <label
+                              htmlFor="admin-bg-music-volume"
+                              className="inline-flex items-center gap-1.5 text-xs font-bold text-[#162442]"
+                            >
+                              <Volume2 className="w-3.5 h-3.5 text-[#1B3B82]" />
+                              <span>Âm lượng mặc định</span>
+                            </label>
+                            <span className="font-mono text-xs font-bold text-[#1B3B82] tabular-nums bg-white border border-[#E6D5C3] px-2 py-0.5 rounded-lg">
+                              {musicVolumeDraft}%
+                            </span>
+                          </div>
+                          <div className="min-h-[40px] px-3 rounded-xl bg-white border border-[#DFCBB5] flex items-center gap-2.5">
+                            <input
+                              id="admin-bg-music-volume"
+                              type="range"
+                              min={0}
+                              max={100}
+                              step={1}
+                              value={musicVolumeDraft}
+                              onChange={(e) =>
+                                setMusicVolumeDraft(Number(e.target.value))
+                              }
+                              className="w-full h-1.5 accent-[#1B3B82] cursor-pointer"
+                            />
+                          </div>
+                          <p className="text-[11px] text-[#5C564E]">
+                            Gợi ý: 30–40% để nhạc dịu nhẹ, không lấn nội dung đọc.
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1 border-t border-[#E6D5C3]/70">
+                        <p className="text-[11px] text-[#5C564E] leading-relaxed">
+                          Playlist YouTube cần để chế độ{' '}
+                          <strong className="font-semibold text-[#162442]">
+                            Công khai
+                          </strong>{' '}
+                          hoặc{' '}
+                          <strong className="font-semibold text-[#162442]">
+                            Không công khai
+                          </strong>
+                          . Chỉ cần thêm hoặc bớt bài trong playlist trên
+                          YouTube, website sẽ tự động cập nhật.
+                        </p>
+                        <button
+                          type="button"
+                          disabled={isUpdatingBgMusic}
+                          onClick={() => void handleSaveBgMusic()}
+                          className="min-h-[40px] px-4 py-2 rounded-xl bg-[#1B3B82] hover:bg-[#142D66] disabled:opacity-60 text-white text-xs font-bold inline-flex items-center justify-center gap-2 shrink-0 transition-colors shadow-xs"
+                        >
+                          {isUpdatingBgMusic ? (
+                            <>
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              <span>Đang lưu...</span>
+                            </>
+                          ) : (
+                            <>
+                              <Save className="w-3.5 h-3.5" />
+                              <span>Lưu cài đặt nhạc</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="rounded-xl bg-[#FDF8F2] border border-[#E6D5C3] px-3.5 py-2.5 text-xs text-[#5C564E] flex flex-wrap items-center gap-x-4 gap-y-1">
+                      <span>
+                        Playlist hiện tại:{' '}
+                        <strong className="font-mono text-[#162442]">
+                          {bgMusicSettings.playlistId || 'Chưa cấu hình'}
+                        </strong>
+                      </span>
+                      <span>
+                        Âm lượng mặc định:{' '}
+                        <strong className="font-mono text-[#162442]">
+                          {bgMusicSettings.defaultVolume}%
+                        </strong>
+                      </span>
                     </div>
                   )}
                 </div>

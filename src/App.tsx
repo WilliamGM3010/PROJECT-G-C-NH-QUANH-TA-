@@ -128,6 +128,7 @@ import { ArtisanCard, getStatusDisplay } from './components/ArtisanCard';
 import { ArtisanIllustration } from './components/ArtisanIllustration';
 import { ArtisanMap } from './components/ArtisanMap';
 import { AuthModal, DEFAULT_SOFT_AUTH_PROMPT } from './components/AuthModal';
+import { BackgroundMusicPlayer } from './components/BackgroundMusicPlayer';
 import { BadgeModal, evaluateUserBadges } from './components/BadgeModal';
 import { CommunityView } from './components/CommunityView';
 import { CraftsmanProfileView } from './components/CraftsmanProfileView';
@@ -165,8 +166,12 @@ import {
   unlockItemWithGpInProfile,
 } from './services/avatarService';
 import {
+  DEFAULT_BG_MUSIC_SETTINGS,
   loadAvatarFeatureFlag,
+  loadBgMusicSettings,
   saveAvatarFeatureFlag,
+  saveBgMusicSettings,
+  type BgMusicSettings,
 } from './services/siteSettingsService';
 import type {
   AvatarConfig,
@@ -346,11 +351,22 @@ export default function App() {
   const [isUpdatingAvatarFlag, setIsUpdatingAvatarFlag] = useState(false);
   const [isAdminAvatarPreview, setIsAdminAvatarPreview] = useState(false);
 
+  // Cấu hình Nhạc nền tự động đồng bộ YouTube Playlist (đọc từ site_settings key = 'bg_music')
+  const [bgMusicSettings, setBgMusicSettings] = useState<BgMusicSettings>(
+    DEFAULT_BG_MUSIC_SETTINGS
+  );
+  const [isUpdatingBgMusic, setIsUpdatingBgMusic] = useState(false);
+
   useEffect(() => {
     let cancelled = false;
     void loadAvatarFeatureFlag().then(({ enabled }) => {
       if (!cancelled) {
         setIsAvatarEnabled(enabled);
+      }
+    });
+    void loadBgMusicSettings().then(({ settings }) => {
+      if (!cancelled) {
+        setBgMusicSettings(settings);
       }
     });
     return () => {
@@ -702,6 +718,35 @@ export default function App() {
     [currentUser, showToast]
   );
 
+  // Lưu cấu hình Nhạc nền YouTube Playlist (chỉ Super Admin được thao tác, lưu lên Supabase site_settings)
+  const handleSaveBgMusicSettings = useCallback(
+    async (next: BgMusicSettings) => {
+      if (!currentUser || !isSuperAdminRole(currentUser.role)) {
+        showToast('Chỉ Super Admin mới có quyền cập nhật cài đặt nhạc nền.');
+        return;
+      }
+      setIsUpdatingBgMusic(true);
+      try {
+        const result = await saveBgMusicSettings(next);
+        setBgMusicSettings(result.settings);
+        if (result.savedToDb) {
+          showToast(
+            result.settings.enabled && result.settings.playlistId
+              ? 'Đã lưu & bật nhạc nền YouTube Playlist!'
+              : 'Đã lưu cài đặt nhạc nền website!'
+          );
+        } else {
+          showToast(
+            'Đã lưu cài đặt nhạc nền tạm cục bộ (chưa đồng bộ được bảng site_settings).'
+          );
+        }
+      } finally {
+        setIsUpdatingBgMusic(false);
+      }
+    },
+    [currentUser, showToast]
+  );
+
   // Tự động cập nhật tiến độ nhiệm vụ Góc Thợ Avatar từ các tương tác thật trên web
   const trackAvatarQuest = useCallback(
     (questId: AvatarQuestId, options?: { artisanId?: string }) => {
@@ -1025,17 +1070,24 @@ export default function App() {
     setIsLoadingAdminData(true);
     setAdminDbError(null);
     try {
-      const [artisanBundle, reports, accounts, allArticles, avatarFlag] =
-        await Promise.all([
-          fetchAllArtisansForAdmin(),
-          fetchStatusReportsDb(),
-          fetchAdminAccountsDb(),
-          fetchAllArticlesForAdminDb().catch((err) => {
-            setArticlesDbError(formatSupabaseError(err));
-            return null;
-          }),
-          loadAvatarFeatureFlag(),
-        ]);
+      const [
+        artisanBundle,
+        reports,
+        accounts,
+        allArticles,
+        avatarFlag,
+        bgMusicRes,
+      ] = await Promise.all([
+        fetchAllArtisansForAdmin(),
+        fetchStatusReportsDb(),
+        fetchAdminAccountsDb(),
+        fetchAllArticlesForAdminDb().catch((err) => {
+          setArticlesDbError(formatSupabaseError(err));
+          return null;
+        }),
+        loadAvatarFeatureFlag(),
+        loadBgMusicSettings(),
+      ]);
       setArtisans(artisanBundle.approved);
       setPendingSuggestions(artisanBundle.pending);
       setDbTotalArtisansCount(artisanBundle.totalCount);
@@ -1046,6 +1098,7 @@ export default function App() {
         setArticlesDbError(null);
       }
       setIsAvatarEnabled(avatarFlag.enabled);
+      setBgMusicSettings(bgMusicRes.settings);
 
       // Đồng bộ lại thông tin & vai trò mới nhất của chính tài khoản đang đăng nhập
       setCurrentUser((prev) => {
@@ -2978,8 +3031,9 @@ export default function App() {
 
   // =======================================================
   // BẢO VỆ ĐƯỜNG DẪN /quan-tri (CHỈ 'Super Admin' & 'Cộng tác viên')
+  // Giữ dạng helper để BackgroundMusicPlayer ở gốc App không bao giờ bị unmount khi chuyển trang
   // =======================================================
-  if (isAdminView) {
+  const renderAdminView = () => {
     if (currentUser && canAccessAdminDashboard(currentUser.role)) {
       const isDbArtisansEmpty =
         isSupabaseConfigured &&
@@ -3011,6 +3065,9 @@ export default function App() {
             isAvatarEnabled={isAvatarEnabled}
             isUpdatingAvatarFlag={isUpdatingAvatarFlag}
             onToggleAvatarFeature={handleToggleAvatarFeature}
+            bgMusicSettings={bgMusicSettings}
+            isUpdatingBgMusic={isUpdatingBgMusic}
+            onSaveBgMusicSettings={handleSaveBgMusicSettings}
             onRefreshAdminData={() => void loadAdminData()}
             onSeedInitialArtisans={() => void handleSeedInitialArtisans()}
             onSeedInitialArticles={() => handleSeedInitialArticles()}
@@ -3216,7 +3273,7 @@ export default function App() {
         )}
       </div>
     );
-  }
+  };
 
   const hasActiveFilters =
     searchQuery.trim() !== '' ||
@@ -3245,7 +3302,11 @@ export default function App() {
   };
 
   return (
-    <div className="h-[100dvh] lg:h-screen flex flex-col bg-[#F7F2E8] text-[#25292E] overflow-hidden relative">
+    <>
+      {isAdminView ? (
+        renderAdminView()
+      ) : (
+        <div className="h-[100dvh] lg:h-screen flex flex-col bg-[#F7F2E8] text-[#25292E] overflow-hidden relative">
       <div className="craft-paper-grain" aria-hidden="true" />
       {/* Desktop Top Navbar cố định (h-16) với nút Đăng nhập / Đăng ký hoặc Tài khoản */}
       <DesktopNavbar
@@ -4428,6 +4489,15 @@ export default function App() {
           </div>
         </div>
       )}
-    </div>
+        </div>
+      )}
+
+      {/* Trình phát nhạc nền YouTube Playlist gắn cố định ở gốc App để phát xuyên suốt mọi trang */}
+      <BackgroundMusicPlayer
+        settings={bgMusicSettings}
+        activeTab={activeTab}
+        isAdminView={isAdminView}
+      />
+    </>
   );
 }

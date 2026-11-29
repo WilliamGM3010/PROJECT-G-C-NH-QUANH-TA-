@@ -1,16 +1,96 @@
 import { isSupabaseConfigured, supabase } from '../supabaseClient';
 
 const AVATAR_FEATURE_KEY = 'avatar_feature';
-const LOCAL_STORAGE_KEY = 'gtqt_site_setting_avatar_feature_v1';
+const BG_MUSIC_KEY = 'bg_music';
+const AVATAR_LOCAL_STORAGE_KEY = 'gtqt_site_setting_avatar_feature_v1';
+const BG_MUSIC_LOCAL_STORAGE_KEY = 'gtqt_site_setting_bg_music_v1';
 
 interface LocalAvatarFeatureCache {
   enabled: boolean;
   updatedAt: string;
 }
 
+export interface BgMusicSettings {
+  enabled: boolean;
+  playlistId: string;
+  defaultVolume: number;
+}
+
+export const DEFAULT_BG_MUSIC_SETTINGS: BgMusicSettings = {
+  enabled: false,
+  playlistId: '',
+  defaultVolume: 35,
+};
+
+/**
+ * Trích xuất chuẩn xác YouTube Playlist ID từ link đầy đủ hoặc mã PL... nhập trực tiếp.
+ * Hỗ trợ:
+ * - https://www.youtube.com/playlist?list=PLxxxx
+ * - https://www.youtube.com/watch?v=xxxx&list=PLxxxx
+ * - https://music.youtube.com/playlist?list=OLAK5uy_xxxx
+ * - Chuỗi mã trực tiếp như PLxxxx, RDCLAK..., OLAK5uy_...
+ */
+export function extractYoutubePlaylistId(input: string): string {
+  const trimmed = input.trim();
+  if (!trimmed) return '';
+
+  // Thử phân tích URL chuẩn trước
+  try {
+    const normalizedUrl = /^https?:\/\//i.test(trimmed)
+      ? trimmed
+      : trimmed.includes('youtube.com') || trimmed.includes('youtu.be')
+        ? `https://${trimmed}`
+        : null;
+    if (normalizedUrl) {
+      const parsed = new URL(normalizedUrl);
+      const listParam = parsed.searchParams.get('list');
+      if (listParam && /^[A-Za-z0-9_-]{10,}$/.test(listParam.trim())) {
+        return listParam.trim();
+      }
+    }
+  } catch {
+    // Tiếp tục thử regex nếu chuỗi không phải URL hoàn chỉnh
+  }
+
+  // Fallback regex tìm tham số list=...
+  const listMatch = trimmed.match(/[?&]list=([A-Za-z0-9_-]{10,})/);
+  if (listMatch?.[1]) {
+    return listMatch[1];
+  }
+
+  // Trường hợp Admin dán trực tiếp mã Playlist ID (VD: PL..., OLAK..., UU..., RD...)
+  if (/^[A-Za-z0-9_-]{10,120}$/.test(trimmed)) {
+    return trimmed;
+  }
+
+  return '';
+}
+
+function clampVolume(value: unknown, fallback = 35): number {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return fallback;
+  return Math.max(0, Math.min(100, Math.round(num)));
+}
+
+function sanitizeBgMusicSettings(raw: unknown): BgMusicSettings {
+  if (!raw || typeof raw !== 'object') {
+    return { ...DEFAULT_BG_MUSIC_SETTINGS };
+  }
+  const obj = raw as Record<string, unknown>;
+  const playlistId =
+    typeof obj.playlistId === 'string'
+      ? extractYoutubePlaylistId(obj.playlistId)
+      : '';
+  return {
+    enabled: obj.enabled === true,
+    playlistId,
+    defaultVolume: clampVolume(obj.defaultVolume, 35),
+  };
+}
+
 function readCachedAvatarFlag(): boolean | null {
   try {
-    const raw = window.localStorage.getItem(LOCAL_STORAGE_KEY);
+    const raw = window.localStorage.getItem(AVATAR_LOCAL_STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<LocalAvatarFeatureCache>;
     if (typeof parsed.enabled === 'boolean') {
@@ -28,13 +108,40 @@ function writeCachedAvatarFlag(enabled: boolean): void {
       enabled,
       updatedAt: new Date().toISOString(),
     };
-    window.localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(payload));
+    window.localStorage.setItem(
+      AVATAR_LOCAL_STORAGE_KEY,
+      JSON.stringify(payload)
+    );
   } catch {
     // Bỏ qua nếu trình duyệt chặn localStorage
   }
 }
 
-function isMissingTableError(error: { code?: string; message?: string }): boolean {
+function readCachedBgMusicSettings(): BgMusicSettings | null {
+  try {
+    const raw = window.localStorage.getItem(BG_MUSIC_LOCAL_STORAGE_KEY);
+    if (!raw) return null;
+    return sanitizeBgMusicSettings(JSON.parse(raw));
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedBgMusicSettings(settings: BgMusicSettings): void {
+  try {
+    window.localStorage.setItem(
+      BG_MUSIC_LOCAL_STORAGE_KEY,
+      JSON.stringify(settings)
+    );
+  } catch {
+    // Bỏ qua nếu trình duyệt chặn localStorage
+  }
+}
+
+function isMissingTableError(error: {
+  code?: string;
+  message?: string;
+}): boolean {
   const code = error.code || '';
   const msg = (error.message || '').toLowerCase();
   return (
@@ -129,6 +236,107 @@ export async function saveAvatarFeatureFlag(enabled: boolean): Promise<{
     return {
       ok: true,
       savedToDb: false,
+      error: err instanceof Error ? err.message : 'Lỗi kết nối mạng',
+    };
+  }
+}
+
+/**
+ * Đọc cấu hình nhạc nền YouTube Playlist từ Supabase `site_settings` (`key = 'bg_music'`).
+ */
+export async function loadBgMusicSettings(): Promise<{
+  settings: BgMusicSettings;
+  source: 'supabase' | 'local' | 'default';
+}> {
+  if (!isSupabaseConfigured || !supabase) {
+    const cached = readCachedBgMusicSettings();
+    return {
+      settings: cached ?? { ...DEFAULT_BG_MUSIC_SETTINGS },
+      source: cached === null ? 'default' : 'local',
+    };
+  }
+
+  try {
+    const { data, error } = await supabase
+      .from('site_settings')
+      .select('value')
+      .eq('key', BG_MUSIC_KEY)
+      .maybeSingle();
+
+    if (error) {
+      if (isMissingTableError(error)) {
+        return {
+          settings: { ...DEFAULT_BG_MUSIC_SETTINGS },
+          source: 'default',
+        };
+      }
+      const cached = readCachedBgMusicSettings();
+      return {
+        settings: cached ?? { ...DEFAULT_BG_MUSIC_SETTINGS },
+        source: cached === null ? 'default' : 'local',
+      };
+    }
+
+    const rawValue = (data as { value?: unknown } | null)?.value;
+    const settings = sanitizeBgMusicSettings(rawValue);
+    writeCachedBgMusicSettings(settings);
+    return { settings, source: 'supabase' };
+  } catch {
+    const cached = readCachedBgMusicSettings();
+    return {
+      settings: cached ?? { ...DEFAULT_BG_MUSIC_SETTINGS },
+      source: cached === null ? 'default' : 'local',
+    };
+  }
+}
+
+/**
+ * Lưu cấu hình nhạc nền YouTube Playlist lên Supabase `site_settings` (`key = 'bg_music'`).
+ */
+export async function saveBgMusicSettings(
+  input: BgMusicSettings
+): Promise<{
+  ok: boolean;
+  savedToDb: boolean;
+  settings: BgMusicSettings;
+  error?: string;
+}> {
+  const sanitized = sanitizeBgMusicSettings(input);
+  writeCachedBgMusicSettings(sanitized);
+
+  if (!isSupabaseConfigured || !supabase) {
+    return { ok: true, savedToDb: false, settings: sanitized };
+  }
+
+  try {
+    const { error } = await supabase.from('site_settings').upsert(
+      {
+        key: BG_MUSIC_KEY,
+        value: {
+          enabled: sanitized.enabled,
+          playlistId: sanitized.playlistId,
+          defaultVolume: sanitized.defaultVolume,
+        },
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'key' }
+    );
+
+    if (error) {
+      return {
+        ok: true,
+        savedToDb: false,
+        settings: sanitized,
+        error: error.message,
+      };
+    }
+
+    return { ok: true, savedToDb: true, settings: sanitized };
+  } catch (err) {
+    return {
+      ok: true,
+      savedToDb: false,
+      settings: sanitized,
       error: err instanceof Error ? err.message : 'Lỗi kết nối mạng',
     };
   }
