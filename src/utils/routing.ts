@@ -1,8 +1,11 @@
 import type { AppTab, Article } from '../types/artisan';
 import { normalizeVietnamese } from './geo';
 
+export type AdminSectionRoute = 'dashboard' | 'features';
+
 export interface ParsedAppRoute {
   isAdmin: boolean;
+  adminSection?: AdminSectionRoute;
   tab: AppTab;
   artisanId: string | null;
   articleKey: string | null;
@@ -21,6 +24,7 @@ export const ROUTE_PATHS = {
   suggest: '/goi-y',
   avatar: '/avatar',
   admin: '/quan-tri',
+  adminFeatures: '/quan-tri/tinh-nang',
 } as const;
 
 export function slugifyArticleTitle(title: string): string {
@@ -49,12 +53,15 @@ export function matchArticleByRouteKey(
 
 export function buildRouteUrl(options: {
   isAdmin?: boolean;
+  adminSection?: AdminSectionRoute;
   tab?: AppTab;
   artisanId?: string | null;
   articleKey?: string | null;
 }): string {
   if (options.isAdmin) {
-    return ROUTE_PATHS.admin;
+    return options.adminSection === 'features'
+      ? ROUTE_PATHS.adminFeatures
+      : ROUTE_PATHS.admin;
   }
 
   const tab = options.tab ?? 'home';
@@ -264,10 +271,24 @@ export function parseAppRoute(
     };
   }
 
+  // Trang Tổng quan & Tính năng web trong Quản trị `/quan-tri/tinh-nang`
+  if (lowerPath === ROUTE_PATHS.adminFeatures) {
+    return {
+      isAdmin: true,
+      adminSection: 'features',
+      tab: 'home',
+      artisanId: null,
+      articleKey: null,
+      shouldCanonicalize: pathname !== ROUTE_PATHS.adminFeatures,
+      canonicalUrl: ROUTE_PATHS.adminFeatures,
+    };
+  }
+
   // Trang Quản trị `/quan-tri`
   if (lowerPath === ROUTE_PATHS.admin) {
     return {
       isAdmin: true,
+      adminSection: 'dashboard',
       tab: 'home',
       artisanId: null,
       articleKey: null,
@@ -289,12 +310,15 @@ export function parseAppRoute(
 
 export function getDocumentTitleForRoute(options: {
   isAdmin: boolean;
+  adminSection?: AdminSectionRoute;
   tab: AppTab;
   selectedArtisanName?: string | null;
   activeArticleTitle?: string | null;
 }): string {
   if (options.isAdmin) {
-    return 'Quản trị | Góc Thợ Quanh Ta';
+    return options.adminSection === 'features'
+      ? 'Tổng quan & Tính năng web — Quản trị | Góc Thợ Quanh Ta'
+      : 'Quản trị | Góc Thợ Quanh Ta';
   }
 
   switch (options.tab) {

@@ -22,6 +22,7 @@ import {
   Heart,
   History,
   KeyRound,
+  Layers,
   Loader2,
   Lock,
   LogOut,
@@ -60,6 +61,7 @@ import type {
   AdminAccount,
   AdminRole,
   AppBackupPayload,
+  AppTab,
   Article,
   ArticleStatus,
   Artisan,
@@ -70,6 +72,7 @@ import type {
   StatusReport,
   ThankYouNote,
 } from '../types/artisan';
+import type { AdminSectionRoute } from '../utils/routing';
 import { findPotentialDuplicates } from '../utils/geo';
 import {
   canAccessAdminDashboard,
@@ -91,12 +94,14 @@ import {
 import { AdminArticlesTab } from './AdminArticlesTab';
 import { AdminArtisanFormModal } from './AdminArtisanFormModal';
 import { AdminQrCardModal } from './AdminQrCardModal';
+import { AdminSystemFeaturesView } from './AdminSystemFeaturesView';
 import { AdminThankYouCardModal } from './AdminThankYouCardModal';
 import { getStatusDisplay } from './ArtisanCard';
 import { ArtisanIllustration } from './ArtisanIllustration';
 
 type AdminTabId =
   | 'overview'
+  | 'features'
   | 'articles'
   | 'pending'
   | 'artisans'
@@ -176,6 +181,10 @@ interface AdminDashboardProps {
   bgMusicSettings?: BgMusicSettings;
   isUpdatingBgMusic?: boolean;
   onSaveBgMusicSettings?: (next: BgMusicSettings) => Promise<void> | void;
+  adminSection?: AdminSectionRoute;
+  onChangeAdminSection?: (section: AdminSectionRoute) => void;
+  onNavigateAppTab?: (tab: AppTab) => void;
+  onOpenSampleArtisan?: () => void;
 }
 
 const REPORT_STATUS_LABEL: Record<
@@ -261,8 +270,38 @@ export function AdminDashboard({
   bgMusicSettings = DEFAULT_BG_MUSIC_SETTINGS,
   isUpdatingBgMusic = false,
   onSaveBgMusicSettings,
+  adminSection = 'dashboard',
+  onChangeAdminSection,
+  onNavigateAppTab,
+  onOpenSampleArtisan,
 }: AdminDashboardProps) {
-  const [activeTab, setActiveTab] = useState<AdminTabId>('overview');
+  const [activeTab, setActiveTab] = useState<AdminTabId>(
+    adminSection === 'features' ? 'features' : 'overview'
+  );
+
+  // Đồng bộ tab khi người dùng mở thẳng /quan-tri/tinh-nang hoặc bấm Back/Forward trình duyệt
+  useEffect(() => {
+    if (adminSection === 'features') {
+      setActiveTab('features');
+    } else {
+      setActiveTab((prev) => (prev === 'features' ? 'overview' : prev));
+    }
+  }, [adminSection]);
+
+  const handleSelectAdminTab = (nextTab: AdminTabId) => {
+    setActiveTab(nextTab);
+    onChangeAdminSection?.(nextTab === 'features' ? 'features' : 'dashboard');
+  };
+
+  const handleJumpToFeatureFlags = () => {
+    handleSelectAdminTab('overview');
+    window.requestAnimationFrame(() => {
+      window.setTimeout(() => {
+        const el = document.getElementById('admin-feature-flags-section');
+        el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 40);
+    });
+  };
 
   // Form cài đặt Nhạc nền website (YouTube Playlist)
   const [musicEnabledDraft, setMusicEnabledDraft] = useState<boolean>(
@@ -747,8 +786,16 @@ export function AdminDashboard({
     Icon: typeof BarChart3;
     badge?: number;
     badgeHighlight?: boolean;
+    featured?: boolean;
   }[] = [
     { id: 'overview', label: 'Tổng quan', Icon: BarChart3 },
+    {
+      id: 'features',
+      label: 'Tổng quan & Tính năng web',
+      Icon: Layers,
+      badge: 13,
+      featured: true,
+    },
     {
       id: 'articles',
       label: 'Quản lý Bản tin',
@@ -918,69 +965,34 @@ export function AdminDashboard({
         className="lg:hidden sticky top-16 z-20 bg-white border-b border-[#E6D5C3] px-3 py-2 overflow-x-auto no-scrollbar"
       >
         <div className="flex items-center gap-1.5">
-          {navItems.map(({ id, label, Icon, badge, badgeHighlight }) => {
-            const active = activeTab === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setActiveTab(id)}
-                className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
-                  active
-                    ? 'bg-[#E86F2C] text-white shadow-xs'
-                    : 'bg-[#FDF8F2] text-[#5C564E] hover:text-[#162442]'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5" />
-                <span>{label}</span>
-                {typeof badge === 'number' && badge > 0 && (
-                  <span
-                    className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums ${
-                      active
-                        ? 'bg-white/25 text-white'
-                        : badgeHighlight
-                          ? 'bg-[#E86F2C] text-white'
-                          : 'bg-[#E6D5C3] text-[#5C564E]'
-                    }`}
-                  >
-                    {badge}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-      </nav>
-
-      {/* Thân trang: Sidebar trái (Desktop) + Nội dung */}
-      <div className="flex-1 flex min-h-0">
-        <aside className="hidden lg:flex flex-col w-64 shrink-0 bg-white border-r border-[#E6D5C3] p-4 justify-between">
-          <nav aria-label="Điều hướng quản trị" className="space-y-1.5">
-            {navItems.map(({ id, label, Icon, badge, badgeHighlight }) => {
+          {navItems.map(
+            ({ id, label, Icon, badge, badgeHighlight, featured }) => {
               const active = activeTab === id;
               return (
                 <button
                   key={id}
                   type="button"
-                  onClick={() => setActiveTab(id)}
-                  className={`w-full min-h-[44px] px-3.5 py-2.5 rounded-xl text-sm font-semibold flex items-center justify-between gap-2 transition-colors ${
+                  onClick={() => handleSelectAdminTab(id)}
+                  className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
                     active
-                      ? 'bg-[#E86F2C] text-white shadow-sm'
-                      : 'text-[#5C564E] hover:bg-[#FDF8F2] hover:text-[#162442]'
+                      ? 'bg-[#E86F2C] text-white shadow-xs'
+                      : featured
+                        ? 'bg-[#EEF2FA] text-[#1B3B82] border border-[#1B3B82]/25 hover:bg-[#E2EAF7]'
+                        : 'bg-[#FDF8F2] text-[#5C564E] hover:text-[#162442]'
                   }`}
                 >
-                  <span className="flex items-center gap-2.5 truncate">
-                    <Icon className="w-4 h-4 shrink-0" />
-                    <span className="truncate">{label}</span>
-                  </span>
+                  <Icon className="w-3.5 h-3.5" />
+                  <span>{label}</span>
                   {typeof badge === 'number' && badge > 0 && (
                     <span
-                      className={`px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums ${
+                      className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums ${
                         active
                           ? 'bg-white/25 text-white'
                           : badgeHighlight
                             ? 'bg-[#E86F2C] text-white'
-                            : 'bg-[#F3EAE0] text-[#5C564E]'
+                            : featured
+                              ? 'bg-[#1B3B82] text-white'
+                              : 'bg-[#E6D5C3] text-[#5C564E]'
                       }`}
                     >
                       {badge}
@@ -988,7 +1000,54 @@ export function AdminDashboard({
                   )}
                 </button>
               );
-            })}
+            }
+          )}
+        </div>
+      </nav>
+
+      {/* Thân trang: Sidebar trái (Desktop) + Nội dung */}
+      <div className="flex-1 flex min-h-0">
+        <aside className="hidden lg:flex flex-col w-64 shrink-0 bg-white border-r border-[#E6D5C3] p-4 justify-between">
+          <nav aria-label="Điều hướng quản trị" className="space-y-1.5">
+            {navItems.map(
+              ({ id, label, Icon, badge, badgeHighlight, featured }) => {
+                const active = activeTab === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => handleSelectAdminTab(id)}
+                    className={`w-full min-h-[44px] px-3.5 py-2.5 rounded-xl text-sm font-semibold flex items-center justify-between gap-2 transition-colors ${
+                      active
+                        ? 'bg-[#E86F2C] text-white shadow-sm'
+                        : featured
+                          ? 'bg-[#EEF2FA]/85 text-[#1B3B82] border border-[#1B3B82]/20 hover:bg-[#E2EAF7]'
+                          : 'text-[#5C564E] hover:bg-[#FDF8F2] hover:text-[#162442]'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2.5 truncate">
+                      <Icon className="w-4 h-4 shrink-0" />
+                      <span className="truncate">{label}</span>
+                    </span>
+                    {typeof badge === 'number' && badge > 0 && (
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums ${
+                          active
+                            ? 'bg-white/25 text-white'
+                            : badgeHighlight
+                              ? 'bg-[#E86F2C] text-white'
+                              : featured
+                                ? 'bg-[#1B3B82] text-white'
+                                : 'bg-[#F3EAE0] text-[#5C564E]'
+                        }`}
+                      >
+                        {badge}
+                      </span>
+                    )}
+                  </button>
+                );
+              }
+            )}
           </nav>
 
           <div className="rounded-2xl bg-[#FDF8F2] border border-[#E6D5C3] p-3.5 text-xs text-[#5C564E] space-y-1">
@@ -1085,11 +1144,45 @@ export function AdminDashboard({
                 </div>
               )}
 
+            {/* Trang Tổng quan & Tính năng web (/quan-tri/tinh-nang) */}
+            {activeTab === 'features' && (
+              <AdminSystemFeaturesView
+                totalArtisansCount={
+                  artisans.filter((a) => !a.isHidden).length
+                }
+                publishedArticlesCount={
+                  articles.filter((a) => a.status === 'published').length
+                }
+                isAvatarEnabled={isAvatarEnabled}
+                bgMusicSettings={bgMusicSettings}
+                isSuperAdmin={isSuperAdmin}
+                isSupabaseMode={isSupabaseMode}
+                onNavigateAppTab={(tab) => {
+                  if (onNavigateAppTab) {
+                    onNavigateAppTab(tab);
+                  } else {
+                    onExitToMap();
+                  }
+                }}
+                onOpenSampleArtisan={() => {
+                  if (onOpenSampleArtisan) {
+                    onOpenSampleArtisan();
+                  } else {
+                    onExitToMap();
+                  }
+                }}
+                onOpenAdminOverview={() => handleSelectAdminTab('overview')}
+                onJumpToFeatureFlags={handleJumpToFeatureFlags}
+                onNotify={onNotify}
+              />
+            )}
+
             {/* Khối Cài đặt tính năng website (Feature Flags) ở đầu trang Quản trị */}
             {activeTab === 'overview' && (
               <section
+                id="admin-feature-flags-section"
                 aria-label="Cài đặt tính năng website"
-                className="rounded-2xl bg-white border border-[#E6D5C3] p-4 sm:p-5 shadow-2xs space-y-3"
+                className="rounded-2xl bg-white border border-[#E6D5C3] p-4 sm:p-5 shadow-2xs space-y-3 scroll-mt-20"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-dashed border-[#E6D5C3]">
                   <div className="flex items-center gap-2">

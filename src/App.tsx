@@ -88,6 +88,7 @@ import {
   getDocumentTitleForRoute,
   matchArticleByRouteKey,
   parseAppRoute,
+  type AdminSectionRoute,
   type ParsedAppRoute,
 } from './utils/routing';
 import {
@@ -334,6 +335,9 @@ export default function App() {
     null
   );
   const [isAdminView, setIsAdminView] = useState<boolean>(initialRoute.isAdmin);
+  const [adminSection, setAdminSection] = useState<AdminSectionRoute>(
+    initialRoute.adminSection ?? 'dashboard'
+  );
   const adminAuthPromptedRef = useRef<boolean>(false);
   const [badgeModalOpen, setBadgeModalOpen] = useState(false);
   const [savedModalOpen, setSavedModalOpen] = useState(false);
@@ -642,6 +646,7 @@ export default function App() {
         window.history.replaceState({}, '', parsed.canonicalUrl);
       }
       setIsAdminView(parsed.isAdmin);
+      setAdminSection(parsed.adminSection ?? 'dashboard');
       setActiveTab(parsed.tab);
       setSelectedArtisanId(parsed.artisanId);
       setReadingArticleKey(parsed.articleKey);
@@ -1227,12 +1232,14 @@ export default function App() {
   useEffect(() => {
     document.title = getDocumentTitleForRoute({
       isAdmin: isAdminView,
+      adminSection,
       tab: activeTab,
       selectedArtisanName: selectedArtisan?.name ?? null,
       activeArticleTitle: activeReadingArticle?.title ?? null,
     });
   }, [
     isAdminView,
+    adminSection,
     activeTab,
     selectedArtisan?.name,
     activeReadingArticle?.title,
@@ -1501,6 +1508,7 @@ export default function App() {
         tab === 'news' ? (options?.articleKey ?? null) : null;
 
       setIsAdminView(false);
+      setAdminSection('dashboard');
       setActiveTab(tab);
       setSelectedArtisanId(nextArtisanId);
       setReadingArticleKey(nextArticleKey);
@@ -2218,9 +2226,34 @@ export default function App() {
   // =======================================================
   const handleOpenAdmin = useCallback(() => {
     setIsAdminView(true);
-    syncUrlToHistory(buildRouteUrl({ isAdmin: true }), 'push');
+    setAdminSection('dashboard');
+    syncUrlToHistory(
+      buildRouteUrl({ isAdmin: true, adminSection: 'dashboard' }),
+      'push'
+    );
     scrollPageToTop();
   }, [syncUrlToHistory, scrollPageToTop]);
+
+  const handleChangeAdminSection = useCallback(
+    (nextSection: AdminSectionRoute) => {
+      setAdminSection(nextSection);
+      syncUrlToHistory(
+        buildRouteUrl({ isAdmin: true, adminSection: nextSection }),
+        'push'
+      );
+    },
+    [syncUrlToHistory]
+  );
+
+  const handleOpenSampleArtisanFromAdmin = useCallback(() => {
+    const firstVisible =
+      publicArtisans[0] ?? artisans.find((a) => !a.isHidden) ?? null;
+    if (firstVisible) {
+      navigateToTab('artisan', { artisanId: firstVisible.id });
+    } else {
+      navigateToTab('explore', { artisanId: null, skipScroll: true });
+    }
+  }, [publicArtisans, artisans, navigateToTab]);
 
   const handleExitAdminToMap = useCallback(() => {
     navigateToTab('explore', { artisanId: null, skipScroll: true });
@@ -3066,6 +3099,10 @@ export default function App() {
             bgMusicSettings={bgMusicSettings}
             isUpdatingBgMusic={isUpdatingBgMusic}
             onSaveBgMusicSettings={handleSaveBgMusicSettings}
+            adminSection={adminSection}
+            onChangeAdminSection={handleChangeAdminSection}
+            onNavigateAppTab={(tab) => navigateToTab(tab)}
+            onOpenSampleArtisan={handleOpenSampleArtisanFromAdmin}
             onRefreshAdminData={() => void loadAdminData()}
             onSeedInitialArtisans={() => void handleSeedInitialArtisans()}
             onSeedInitialArticles={() => handleSeedInitialArticles()}
