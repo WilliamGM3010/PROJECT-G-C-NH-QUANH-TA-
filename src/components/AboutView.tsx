@@ -206,7 +206,7 @@ function MemberPortrait({
         src={member.avatarUrl}
         alt={member.name}
         onError={() => setHasError(true)}
-        className="w-full h-full object-cover object-top transition-transform duration-500 ease-out group-hover:scale-105"
+        className={`w-full h-full object-cover ${member.avatarPosition ?? 'object-top'} transition-transform duration-500 ease-out group-hover:scale-105`}
       />
     );
   }

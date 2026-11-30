@@ -16,8 +16,10 @@ export interface TeamMember {
   departmentDisplayLabel?: string;
   quote: string;
   facebookUrl: string;
-  /** Đường dẫn ảnh chân dung trong public/members/; tự động fallback sang nền pastel chữ cái nếu chưa có file ảnh */
+  /** Đường dẫn ảnh chân dung; tự động fallback sang nền pastel chữ cái nếu chưa có file ảnh */
   avatarUrl?: string;
+  /** Lớp Tailwind căn khung ảnh chân dung trong thẻ vuông (mặc định object-top) */
+  avatarPosition?: string;
   accentTone: 'forest' | 'terracotta' | 'stone';
 }
 
@@ -49,9 +51,10 @@ export const TEAM_WHO_MEMBERS: TeamMember[] = [
     departments: ['Truyền thông Chiến lược'],
     departmentDisplayLabel: 'Ban Truyền thông Chiến lược Dự án',
     quote:
-      'Mỗi món đồ được giữ lại là thêm một câu chuyện tử tế được nối dài giữa thành phố.',
-    facebookUrl: 'https://facebook.com',
-    avatarUrl: '/members/quynh.jpg',
+      'Chưa chắc thay đổi được cả thành phố, nhưng có thể thay đổi một ngày của một người.',
+    facebookUrl: 'https://www.facebook.com/diemquynhdomy',
+    avatarUrl: '/assets/aistudio/Di_m_Qu_nh_5975bb83.jpg',
+    avatarPosition: 'object-top',
     accentTone: 'forest',
   },
   // Tầng 2 — 3 Trưởng ban
@@ -64,9 +67,10 @@ export const TEAM_WHO_MEMBERS: TeamMember[] = [
     departments: ['Nội dung - Phát triển'],
     departmentDisplayLabel: 'Ban Nội dung - Phát triển dự án',
     quote:
-      "Đừng buồn, dù có buồn thì công việc cũng không bao giờ xong đâu.",
+      'Đừng buồn, dù có buồn thì công việc cũng không bao giờ xong đâu.',
     facebookUrl: 'https://facebook.com/williamgiaminhh',
     avatarUrl: '/assets/aistudio/minh_2a239f32.jpg',
+    avatarPosition: 'object-top',
     accentTone: 'forest',
   },
   {
@@ -78,9 +82,10 @@ export const TEAM_WHO_MEMBERS: TeamMember[] = [
     departments: ['Truyền thông Chiến lược'],
     departmentDisplayLabel: 'Ban Truyền thông Chiến lược Dự án',
     quote:
-      'Chúng mình không kể chuyện để gây thương hại, mà để lan tỏa niềm tự hào về tay nghề cô chú.',
-    facebookUrl: 'https://facebook.com',
-    avatarUrl: '/members/nhu.jpg',
+      'Ta sống bằng thứ ta gom góp được, nhưng ta tạo ra cuộc đời bằng thứ ta cho đi.',
+    facebookUrl: 'https://www.facebook.com/le.ntnhu.5',
+    avatarUrl: '/assets/aistudio/T_m_Nh__3f55f018.jpg',
+    avatarPosition: 'object-[50%_22%]',
     accentTone: 'terracotta',
   },
   {
@@ -92,9 +97,10 @@ export const TEAM_WHO_MEMBERS: TeamMember[] = [
     departments: ['Nhân sự - Vận hành'],
     departmentDisplayLabel: 'Ban Nhân sự - Vận hành Dự án',
     quote:
-      'Đi thực địa dưới nắng mới thấy nụ cười của cô chú thợ đáng giá hơn mọi giờ chạy deadline.',
-    facebookUrl: 'https://facebook.com',
-    avatarUrl: '/members/khang.jpg',
+      'Một góc thân thuộc cho sinh viên, một góc bình yên cho người thợ.',
+    facebookUrl: 'https://www.facebook.com/angkhangle.2024',
+    avatarUrl: '/assets/aistudio/__ng_Khang_55b8ce0a.jpg',
+    avatarPosition: 'object-top',
     accentTone: 'stone',
   },
   // Tầng 3 — 5 Thành viên
@@ -106,9 +112,10 @@ export const TEAM_WHO_MEMBERS: TeamMember[] = [
     role: 'Thành viên',
     departments: ['Nội dung - Phát triển', 'Nhân sự - Vận hành'],
     quote:
-      'Sửa một món đồ cũ không chỉ tiết kiệm cho sinh viên, mà còn là cách sống chậm và xanh hơn.',
-    facebookUrl: 'https://facebook.com',
-    avatarUrl: '/members/khanh.jpg',
+      'Làm việc tận tình - sáng tạo hết mình - hỗ trợ nhiệt tình Yarssss',
+    facebookUrl: 'https://www.facebook.com/share/199YNDG2My/',
+    avatarUrl: '/assets/aistudio/Duy_Kh_nh_5094ee19.jpg',
+    avatarPosition: 'object-top',
     accentTone: 'stone',
   },
   {
@@ -119,9 +126,10 @@ export const TEAM_WHO_MEMBERS: TeamMember[] = [
     role: 'Thành viên',
     departments: ['Nội dung - Phát triển', 'Truyền thông Chiến lược'],
     quote:
-      "Hy vọng góc web nhỏ này sẽ là nơi đầu tiên mọi người nhớ đến mỗi khi đồ đạc 'dở chứng'.",
-    facebookUrl: 'https://facebook.com',
-    avatarUrl: '/members/quoc-anh.jpg',
+      'Mượn chút nắng hong cho mắt thêm trong, mượn chút tử tế hong cho đời thêm ấm.',
+    facebookUrl: 'https://www.facebook.com/woukank/',
+    avatarUrl: '/assets/aistudio/Qu_c_Anh_fd85c318.jpg',
+    avatarPosition: 'object-[50%_38%]',
     accentTone: 'forest',
   },
   {
@@ -132,9 +140,11 @@ export const TEAM_WHO_MEMBERS: TeamMember[] = [
     role: 'Thành viên',
     departments: ['Nội dung - Phát triển', 'Nhân sự - Vận hành'],
     quote:
-      'Đằng sau mỗi chấm nhỏ trên bản đồ là cả một cuộc mưu sinh bền bỉ đáng được trân trọng.',
-    facebookUrl: 'https://facebook.com',
-    avatarUrl: '/members/ha.jpg',
+      'Mình tin rằng một cộng đồng bền vững được xây dựng từ những kết nối hữu ích, nơi mỗi người đều có thể tìm thấy sự hỗ trợ ngay trong khu phố của mình.',
+    facebookUrl:
+      'https://www.facebook.com/share/1SebJmGbPv/?mibextid=wwXIfr',
+    avatarUrl: '/assets/aistudio/Ng_c_H__dcf8a82a.jpg',
+    avatarPosition: 'object-top',
     accentTone: 'terracotta',
   },
   {
@@ -144,10 +154,10 @@ export const TEAM_WHO_MEMBERS: TeamMember[] = [
     tier: 'member',
     role: 'Thành viên',
     departments: ['Nhân sự - Vận hành'],
-    quote:
-      'Một địa chỉ chuẩn xác, một mức giá rõ ràng — đôi khi sự tiện lợi nhỏ lại tạo nên kết nối lớn.',
-    facebookUrl: 'https://facebook.com',
-    avatarUrl: '/members/nhan.jpg',
+    quote: 'Con thuyền chỉ đánh cá khi có cá',
+    facebookUrl: 'https://www.facebook.com/nath.nh135/',
+    avatarUrl: '/assets/aistudio/Th_nh_Nh_n_4024febd.jpg',
+    avatarPosition: 'object-[50%_28%]',
     accentTone: 'forest',
   },
   {
@@ -158,9 +168,11 @@ export const TEAM_WHO_MEMBERS: TeamMember[] = [
     role: 'Thành viên',
     departments: ['Truyền thông Chiến lược'],
     quote:
-      'Mong những góc thợ bình dị trong hẻm nhỏ sẽ không còn bị bỏ quên giữa nhịp sống vội vã.',
-    facebookUrl: 'https://facebook.com',
-    avatarUrl: '/members/linh.jpg',
+      'Mỗi người thợ đều có một câu chuyện đáng được lắng nghe, và mỗi nghề thủ công đều xứng đáng được biết đến.',
+    facebookUrl:
+      'https://www.facebook.com/share/1DX95GPpYY/?mibextid=wwXIfr',
+    avatarUrl: '/assets/aistudio/__ng_linh_f632d375.jpeg',
+    avatarPosition: 'object-top',
     accentTone: 'terracotta',
   },
 ];
