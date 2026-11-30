@@ -3,9 +3,12 @@ export type CraftCategory =
   | 'May vá'
   | 'Sửa khóa'
   | 'Sửa đồng hồ'
-  | 'Sửa balo/túi';
+  | 'Sửa balo/túi'
+  | 'Sửa xe';
 
 export type District = string;
+
+export type ShopScale = 'via-he' | 'tiem-lon';
 
 export type ArtisanStatus = 'working' | 'off_today' | 'relocated';
 
@@ -21,7 +24,8 @@ export type IllustrationVariant =
   | 'locksmith'
   | 'bag_repair'
   | 'knit_tailor'
-  | 'leather_shoes';
+  | 'leather_shoes'
+  | 'vehicle_repair';
 
 export interface PriceItem {
   service: string;
@@ -73,6 +77,18 @@ export interface Artisan {
   submittedBy?: string;
   submittedAt?: string;
   approvalStatus?: 'approved' | 'pending';
+  /** Quận/Huyện quen thuộc (VD: Bình Thạnh, Quận 1) để lọc nhanh */
+  legacyDistrict?: string;
+  /** Quy mô tiệm: góc vỉa hè hoặc tiệm lớn / xưởng */
+  shopScale?: ShopScale;
+  /** Đã được nhóm dự án xác thực thực địa */
+  isVerified?: boolean;
+  /** Ngày xác thực thực địa (dd/mm/yyyy hoặc ISO) */
+  verifiedAt?: string;
+  /** Các tuyến xe buýt đi qua gần góc thợ (VD: "Tuyến 08, 14, 19, 45") */
+  busRoutes?: string;
+  /** Số lượt sinh viên / cộng đồng xác nhận thông tin chính xác */
+  communityConfirmCount?: number;
   /** Chỉ hiển thị trong Khu Quản Trị — tuyệt đối không lộ ra trang công khai */
   pic?: string;
   /** Chỉ hiển thị trong Khu Quản Trị — tuyệt đối không lộ ra trang công khai */
@@ -84,6 +100,9 @@ export interface PendingSuggestion {
   name: string;
   categories: CraftCategory[];
   district: District;
+  legacyDistrict?: string;
+  shopScale?: ShopScale;
+  busRoutes?: string;
   coordinates?: Coordinates;
   addressLandmark: string;
   hours: string;
@@ -194,6 +213,20 @@ export interface UserLocation {
 
 export type TravelMode = 'driving' | 'walking';
 
+export interface RouteStep {
+  instruction: string;
+  distanceMeters: number;
+  streetName?: string;
+}
+
+export interface RouteOption {
+  label: string;
+  coordinates: [number, number][];
+  distanceMeters: number;
+  durationSeconds: number;
+  steps: RouteStep[];
+}
+
 export interface RouteInfo {
   artisanId: string;
   travelMode: TravelMode;
@@ -201,6 +234,9 @@ export interface RouteInfo {
   distanceMeters: number;
   durationSeconds: number;
   isFallback: boolean;
+  steps?: RouteStep[];
+  alternatives?: RouteOption[];
+  selectedAlternativeIndex?: number;
 }
 
 export type ArticleSourceType = 'original' | 'external_link';

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
+  ExternalLink,
   EyeOff,
   Heart,
   Mail,
@@ -10,6 +11,7 @@ import {
 import {
   FTU_LOGO_SRC,
   GTQT_COVER_SRC,
+  GTQT_LOGO_SRC,
   PROJECT_CONTACT_EMAIL,
   TEAM_DEPARTMENTS,
   TEAM_WHO_MEMBERS,
@@ -18,6 +20,8 @@ import {
   type TeamMember,
 } from '../data/team';
 import type { AppTab } from '../types/artisan';
+import { VintageStamp } from './editorial/CraftDecor';
+import { RedThreadDivider, RevealUp } from './editorial/MotionPrimitives';
 
 interface AboutViewProps {
   totalArtisans: number;
@@ -31,19 +35,22 @@ type ChapterId = 've-du-an' | 'hanh-trinh' | 've-chung-minh' | 'dong-hanh';
 
 const CORE_VALUES = [
   {
-    number: '01',
+    key: 'connect',
+    tag: 'KẾT NỐI',
     title: 'Kết nối thực tế',
     description:
       'Chiếc cầu nối giữa người làm nghề sửa chữa nhỏ lẻ với cộng đồng người dùng trẻ, giúp dễ dàng tìm đúng thợ gần nhà.',
   },
   {
-    number: '02',
+    key: 'value',
+    tag: 'CHIA SẺ',
     title: 'Trao nhau giá trị',
     description:
       'Mối quan hệ win-win bền vững — cô chú thợ và tiệm nhỏ có thêm khách hàng, còn sinh viên sửa được đồ tiện lợi với chi phí hợp lý.',
   },
   {
-    number: '03',
+    key: 'green',
+    tag: 'BỀN VỮNG',
     title: 'Sống xanh bền vững',
     description:
       'Kéo dài vòng đời của từng món đồ quen thuộc, hạn chế rác thải và chung tay bảo vệ môi trường.',
@@ -101,6 +108,33 @@ const ETHICS_COMMITMENTS = [
     Icon: Scale,
   },
 ] as const;
+
+function getDepartmentBadgeClasses(dept: TeamDepartment): {
+  pill: string;
+  activePill: string;
+  dot: string;
+} {
+  switch (dept) {
+    case 'Nội dung - Phát triển':
+      return {
+        pill: 'border-[#19338A]/35 text-[#19338A] bg-[#19338A]/5',
+        activePill: 'bg-[#19338A] text-[#F5EFE6] border-[#19338A]',
+        dot: 'bg-[#19338A]',
+      };
+    case 'Truyền thông Chiến lược':
+      return {
+        pill: 'border-[#AD2E24]/35 text-[#AD2E24] bg-[#AD2E24]/5',
+        activePill: 'bg-[#AD2E24] text-[#F5EFE6] border-[#AD2E24]',
+        dot: 'bg-[#AD2E24]',
+      };
+    case 'Nhân sự - Vận hành':
+      return {
+        pill: 'border-[#4F6B54]/40 text-[#3C5641] bg-[#4F6B54]/8',
+        activePill: 'bg-[#3C5641] text-[#F5EFE6] border-[#3C5641]',
+        dot: 'bg-[#4F6B54]',
+      };
+  }
+}
 
 function useRevealOnScroll(threshold = 0.14) {
   const ref = useRef<HTMLDivElement | null>(null);
@@ -167,66 +201,181 @@ function useCountUp(target: number, active: boolean, duration = 1050): number {
   return displayValue;
 }
 
-function FacebookIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="currentColor"
-      aria-hidden="true"
-      className={className}
-    >
-      <path d="M13.5 21v-7.6h2.55l.38-2.96H13.5V8.55c0-.86.24-1.44 1.47-1.44h1.57V4.46c-.27-.04-1.2-.12-2.28-.12-2.26 0-3.81 1.38-3.81 3.91v2.19H7.88v2.96h2.57V21h3.05Z" />
-    </svg>
-  );
+function getTeamTierGridClass(count: number): string {
+  if (count <= 1) return 'grid-cols-1 max-w-sm mx-auto';
+  if (count === 2) return 'grid-cols-1 sm:grid-cols-2 max-w-2xl mx-auto';
+  if (count === 3) return 'grid-cols-1 sm:grid-cols-3';
+  if (count === 4) return 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4';
+  return 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-5';
 }
 
-function getPortraitFallbackClasses(tone: TeamMember['accentTone']): string {
-  switch (tone) {
-    case 'terracotta':
-      return 'bg-gradient-to-br from-[#FDF0E9] via-[#F9DFD1] to-[#F2CBB7] text-[#B93818]';
-    case 'forest':
-      return 'bg-gradient-to-br from-[#EEF2FA] via-[#DFE8F7] to-[#CEDBF2] text-[#1B3B82]';
-    default:
-      return 'bg-gradient-to-br from-[#F7F2E8] via-[#EFE7D8] to-[#E5D8C3] text-[#615D57]';
-  }
-}
-
-function MemberPortrait({
+function TeamMemberDirectoryCard({
   member,
-  large = false,
+  compact = false,
+  horizontalOnTablet = false,
 }: {
   member: TeamMember;
-  large?: boolean;
+  compact?: boolean;
+  horizontalOnTablet?: boolean;
 }) {
-  const [hasError, setHasError] = useState(false);
-
-  if (member.avatarUrl && !hasError) {
-    return (
-      <img
-        src={member.avatarUrl}
-        alt={member.name}
-        onError={() => setHasError(true)}
-        className={`w-full h-full object-cover ${member.avatarPosition ?? 'object-top'} transition-transform duration-500 ease-out group-hover:scale-105`}
-      />
-    );
-  }
+  const [imgFailed, setImgFailed] = useState(false);
+  const tierLabel =
+    member.tier === 'pl'
+      ? 'PROJECT LEADER'
+      : member.tier === 'leader'
+        ? 'TRƯỞNG BAN'
+        : 'THÀNH VIÊN';
 
   return (
-    <div
-      aria-hidden="true"
-      className={`w-full h-full flex items-center justify-center relative overflow-hidden transition-transform duration-500 ease-out group-hover:scale-105 ${getPortraitFallbackClasses(
-        member.accentTone
-      )}`}
+    <article
+      className={`group h-full flex flex-col justify-between border-r border-b border-[#1E1C1A]/16 bg-[#F5EFE6] hover:bg-[#FAF6EF] transition-colors ${
+        horizontalOnTablet ? 'sm:col-span-2 lg:col-span-1' : ''
+      }`}
     >
-      <span className="absolute inset-4 rounded-full border border-dashed border-current opacity-[0.14]" />
-      <span
-        className={`font-display font-bold tracking-wider opacity-45 select-none ${
-          large ? 'text-5xl md:text-6xl' : 'text-4xl'
-        }`}
+      <div
+        className={
+          horizontalOnTablet
+            ? 'flex-1 flex flex-col sm:grid sm:grid-cols-12 lg:flex lg:flex-col'
+            : 'flex-1 flex flex-col'
+        }
       >
-        {member.initials}
-      </span>
-    </div>
+        {/* Header + Portrait column */}
+        <div className={horizontalOnTablet ? 'sm:col-span-5 lg:col-span-12 flex flex-col' : ''}>
+          {/* Header tier */}
+          <div
+            className={`${
+              compact ? 'px-3.5 pt-3.5 pb-2.5' : 'px-5 pt-4 pb-3'
+            } flex items-center justify-between gap-2 text-[10px] font-sans`}
+          >
+            <span className="font-semibold text-[#5A544C] uppercase tracking-[0.09em] whitespace-nowrap">
+              TEAM WHO
+            </span>
+            <span
+              className={`px-2 py-0.5 rounded-full border font-bold tracking-[0.08em] whitespace-nowrap ${
+                member.tier === 'pl'
+                  ? 'bg-[#AD2E24] text-[#F5EFE6] border-[#AD2E24]'
+                  : member.tier === 'leader'
+                    ? 'bg-[#19338A] text-[#F5EFE6] border-[#19338A]'
+                    : 'border-[#1E1C1A]/20 text-[#5A544C]'
+              }`}
+            >
+              {tierLabel}
+            </span>
+          </div>
+
+          {/* Portrait frame */}
+          <div
+            className={`${
+              compact ? 'px-3.5' : 'px-5'
+            } ${horizontalOnTablet ? 'sm:pb-3.5 lg:pb-0' : ''}`}
+          >
+            <div
+              className={`${
+                compact ? 'aspect-square' : 'aspect-[4/5]'
+              } w-full overflow-hidden border border-[#1E1C1A]/16 bg-[#EAE1D3]`}
+            >
+              {member.avatarUrl && !imgFailed ? (
+                <img
+                  src={member.avatarUrl}
+                  alt={`${member.name} — ${member.role} Team WHO`}
+                  loading="lazy"
+                  decoding="async"
+                  onError={() => setImgFailed(true)}
+                  className={`w-full h-full object-cover editorial-film-photo transition-transform duration-500 group-hover:scale-[1.03] ${
+                    member.avatarPosition ?? 'object-top'
+                  }`}
+                />
+              ) : (
+                <div className="w-full h-full flex items-center justify-center font-editorial-display text-4xl font-bold text-[#19338A]/70">
+                  {member.initials}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Identity, Departments & Visible Quote */}
+        <div
+          className={`${
+            compact ? 'p-3.5 space-y-2.5' : 'p-5 space-y-3'
+          } ${
+            horizontalOnTablet
+              ? 'sm:col-span-7 sm:flex sm:flex-col sm:justify-center lg:block lg:col-span-12'
+              : ''
+          }`}
+        >
+          <div>
+            <h3
+              className={`font-editorial-display font-bold text-[#1E1C1A] ${
+                compact
+                  ? 'text-[15px] leading-[1.28]'
+                  : 'text-xl leading-[1.26]'
+              }`}
+            >
+              {member.name}
+            </h3>
+            <p className="font-sans text-[11px] font-semibold text-[#5A544C] mt-0.5 leading-snug">
+              {member.role}
+              {member.departmentDisplayLabel
+                ? ` · ${member.departmentDisplayLabel}`
+                : ''}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5">
+            {member.departments.map((dept) => {
+              const style = getDepartmentBadgeClasses(dept);
+              return (
+                <span
+                  key={dept}
+                  className={`rounded-full border font-semibold ${
+                    compact
+                      ? 'px-2 py-0.5 text-[10.5px]'
+                      : 'px-2.5 py-0.5 text-[10.5px]'
+                  } ${style.pill}`}
+                >
+                  {dept}
+                </span>
+              );
+            })}
+          </div>
+
+          <blockquote className="pt-2 border-t border-dashed border-[#1E1C1A]/16">
+            <p
+              className={`font-serif-editorial italic text-[#1E1C1A]/85 ${
+                compact
+                  ? 'text-[12.5px] leading-relaxed'
+                  : 'text-[13.5px] leading-[1.68]'
+              }`}
+            >
+              &ldquo;{member.quote}&rdquo;
+            </p>
+          </blockquote>
+        </div>
+      </div>
+
+      {/* Footer link */}
+      <div
+        className={`${
+          compact ? 'px-3.5 py-2.5' : 'px-5 py-3'
+        } border-t border-[#1E1C1A]/14 flex items-center justify-between gap-2 text-xs`}
+      >
+        <span className="font-sans font-semibold text-[10px] uppercase tracking-[0.08em] text-[#5A544C] whitespace-nowrap">
+          TEAM WHO · FTU2
+        </span>
+        {member.facebookUrl && (
+          <a
+            href={member.facebookUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="editorial-underline inline-flex items-center gap-1 font-sans text-[11px] font-bold text-[#19338A] hover:text-[#AD2E24] transition-colors whitespace-nowrap"
+          >
+            <span>↳ Facebook</span>
+            <ExternalLink className="w-3 h-3" />
+          </a>
+        )}
+      </div>
+    </article>
   );
 }
 
@@ -256,14 +405,8 @@ export function AboutView({
   const chapterTeamRef = useRef<HTMLElement | null>(null);
   const chapterJoinRef = useRef<HTMLElement | null>(null);
 
-  const heroReveal = useRevealOnScroll(0.05);
-  const valuesReveal = useRevealOnScroll(0.14);
   const statsReveal = useRevealOnScroll(0.2);
   const timelineReveal = useRevealOnScroll(0.15);
-  const ethicsReveal = useRevealOnScroll(0.15);
-  const teamHeaderReveal = useRevealOnScroll(0.12);
-  const teamGridReveal = useRevealOnScroll(0.08);
-  const ctaReveal = useRevealOnScroll(0.15);
 
   useEffect(() => {
     const sections: { id: ChapterId; el: HTMLElement | null }[] = [
@@ -325,29 +468,21 @@ export function AboutView({
     800
   );
 
-  const projectLeader = useMemo(
-    () => TEAM_WHO_MEMBERS.find((m) => m.tier === 'pl') ?? null,
-    []
-  );
-  const departmentLeaders = useMemo(
-    () => TEAM_WHO_MEMBERS.filter((m) => m.tier === 'leader'),
-    []
-  );
-  const regularMembers = useMemo(
-    () => TEAM_WHO_MEMBERS.filter((m) => m.tier === 'member'),
-    []
-  );
+  // Giữ nguyên phân tầng 3 cấp: Project Leader -> Trưởng ban -> Thành viên
+  const groupedMembers = useMemo(() => {
+    const filtered =
+      selectedDepartment === 'Tất cả'
+        ? TEAM_WHO_MEMBERS
+        : TEAM_WHO_MEMBERS.filter((m) =>
+            m.departments.includes(selectedDepartment)
+          );
 
-  const filteredDepartmentMembers = useMemo(() => {
-    if (selectedDepartment === 'Tất cả') return [];
-    const tierRank: Record<TeamMember['tier'], number> = {
-      pl: 0,
-      leader: 1,
-      member: 2,
+    return {
+      pl: filtered.filter((m) => m.tier === 'pl'),
+      leaders: filtered.filter((m) => m.tier === 'leader'),
+      members: filtered.filter((m) => m.tier === 'member'),
+      total: filtered.length,
     };
-    return TEAM_WHO_MEMBERS.filter((m) =>
-      m.departments.includes(selectedDepartment)
-    ).sort((a, b) => tierRank[a.tier] - tierRank[b.tier]);
   }, [selectedDepartment]);
 
   const departmentCounts = useMemo(() => {
@@ -371,102 +506,55 @@ export function AboutView({
     { id: 'dong-hanh', label: 'Đồng hành' },
   ];
 
-  const renderPortraitMemberCard = (
-    member: TeamMember,
-    idx: number,
-    extraClassName = ''
-  ) => {
-    const isPl = member.tier === 'pl';
-    const isLeader = member.tier === 'leader';
-
-    return (
-      <article
-        key={member.id}
-        style={{
-          transitionDelay: teamGridReveal.visible
-            ? `${Math.min(idx, 8) * 65}ms`
-            : '0ms',
-        }}
-        className={`group rounded-3xl bg-[#FAF6EE] overflow-hidden flex flex-col transition-all duration-300 ease-out hover:-translate-y-1 hover:shadow-[0_14px_30px_rgba(37,41,46,0.09)] ${
-          isPl
-            ? 'border border-[#1B3B82]/35 hover:border-[#1B3B82]'
-            : 'border border-[#DFD3C2] hover:border-[#1B3B82]/50'
-        } ${
-          teamGridReveal.visible
-            ? 'opacity-100 translate-y-0'
-            : 'opacity-0 translate-y-5'
-        } ${extraClassName}`}
-      >
-        <div className="p-2.5 pb-0">
-          <div className="aspect-square w-full rounded-2xl overflow-hidden bg-[#EFE7D8] relative">
-            <MemberPortrait member={member} />
-          </div>
-        </div>
-
-        <div className="p-5 flex-1 flex flex-col">
-          <span
-            className={`inline-block font-mono text-[10.5px] font-bold uppercase tracking-wider ${
-              isPl
-                ? 'text-[#1B3B82]'
-                : isLeader
-                  ? 'text-[#D46534]'
-                  : 'text-[#615D57]'
-            }`}
-          >
-            {member.role}
-          </span>
-
-          <div className="flex items-center justify-between gap-2 mt-1">
-            <h3 className="font-display text-lg font-bold text-[#25292E] leading-snug">
-              {member.name}
-            </h3>
-
-            <a
-              href={member.facebookUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label={`Facebook của ${member.name}`}
-              title={`Facebook của ${member.name}`}
-              className="w-8 h-8 rounded-full text-[#8A847C] hover:bg-[#1B3B82] hover:text-[#F7F2E8] flex items-center justify-center shrink-0 transition-colors"
-            >
-              <FacebookIcon className="w-4 h-4" />
-            </a>
-          </div>
-
-          {isPl || isLeader ? (
-            <p className="mt-1 text-xs font-semibold text-[#1B3B82]/90 leading-snug">
-              {member.departmentDisplayLabel || member.departments.join(' · ')}
-            </p>
-          ) : (
-            <div className="flex flex-wrap items-center gap-1.5 mt-2">
-              {member.departments.map((dept) => (
-                <span
-                  key={dept}
-                  className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#F7F2E8] border border-[#E8DFD1] text-[#615D57] text-[11px] font-medium"
-                >
-                  {dept}
-                </span>
-              ))}
-            </div>
-          )}
-
-          <div className="mt-auto pt-3.5">
-            <p className="font-serif-editorial text-[13px] leading-relaxed text-[#615D57] italic pt-3 border-t border-dashed border-[#DFD3C2]">
-              &ldquo;{member.quote}&rdquo;
-            </p>
-          </div>
-        </div>
-      </article>
-    );
-  };
-
   return (
-    <div className="bg-[#F7F2E8] text-[#25292E] overflow-x-clip">
-      {/* 1. THANH ĐIỀU HƯỚNG NHANH 4 CHƯƠNG */}
-      <div className="sticky top-[68px] lg:top-[76px] z-30 flex justify-center px-4 pt-4 pointer-events-none">
+    <div className="bg-[#F5EFE6] text-[#1E1C1A] overflow-x-clip">
+      {/* 1. BANNER GIF RIÊNG CỦA TRANG VỀ DỰ ÁN — TRÀN NGANG NGUYÊN TỶ LỆ + BLUR SƯƠNG 3 LỚP */}
+      <section
+        aria-label="Ảnh động giới thiệu Góc Thợ Quanh Ta"
+        className="relative w-full overflow-hidden bg-[#F5EFE6]"
+      >
+        <img
+          src={aboutGifSrc}
+          alt="Câu chuyện Góc Thợ Quanh Ta"
+          decoding="async"
+          onError={handleAboutGifError}
+          className="w-full h-auto block select-none"
+          style={{
+            maskImage:
+              'linear-gradient(to bottom, black 0%, black 76%, rgba(0,0,0,0.65) 86%, transparent 100%)',
+            WebkitMaskImage:
+              'linear-gradient(to bottom, black 0%, black 76%, rgba(0,0,0,0.65) 86%, transparent 100%)',
+          }}
+        />
+
+        {/* Lớp 2: Blur sương nhẹ vuốt dần từ đáy lên */}
+        <div
+          aria-hidden="true"
+          className="absolute inset-x-0 bottom-0 h-[26%] min-h-[72px] backdrop-blur-[5px] pointer-events-none"
+          style={{
+            maskImage:
+              'linear-gradient(to top, black 0%, black 35%, transparent 100%)',
+            WebkitMaskImage:
+              'linear-gradient(to top, black 0%, black 35%, transparent 100%)',
+          }}
+        />
+
+        {/* Lớp 3: Gradient khóa màu nền #F5EFE6 */}
+        <div
+          aria-hidden="true"
+          className="absolute inset-x-0 bottom-0 h-[30%] min-h-[84px] pointer-events-none"
+          style={{
+            background:
+              'linear-gradient(to bottom, rgba(245,239,230,0) 0%, rgba(245,239,230,0.35) 45%, rgba(245,239,230,0.82) 78%, #F5EFE6 100%)',
+          }}
+        />
+      </section>
+
+      {/* 2. THANH ĐIỀU HƯỚNG NHANH 4 CHƯƠNG */}
+      <div className="sticky top-[68px] lg:top-[76px] z-30 flex justify-center px-4 -mt-4 sm:-mt-6 pointer-events-none">
         <nav
           aria-label="Điều hướng chương trang Về dự án"
-          className="pointer-events-auto inline-flex items-center gap-1 p-1 rounded-full bg-white/92 backdrop-blur-md border border-[#E8DFD1] shadow-[0_6px_20px_rgba(37,41,46,0.08)] overflow-x-auto no-scrollbar max-w-full"
+          className="pointer-events-auto inline-flex items-center gap-1 p-1 rounded-full bg-[#FAF6EF] border border-[#1E1C1A]/20 shadow-[0_6px_18px_rgba(30,28,26,0.08)] overflow-x-auto no-scrollbar max-w-full"
         >
           {navChapters.map(({ id, label }) => {
             const isActive = activeChapter === id;
@@ -475,10 +563,10 @@ export function AboutView({
                 key={id}
                 type="button"
                 onClick={() => scrollToChapter(id)}
-                className={`min-h-[34px] px-3.5 sm:px-4 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all duration-200 shrink-0 ${
+                className={`min-h-[34px] px-3.5 sm:px-4 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-colors shrink-0 ${
                   isActive
-                    ? 'bg-[#1B3B82] text-[#F7F2E8]'
-                    : 'text-[#615D57] hover:text-[#25292E] hover:bg-[#F7F2E8]'
+                    ? 'bg-[#19338A] text-[#F5EFE6]'
+                    : 'text-[#5A544C] hover:text-[#1E1C1A] hover:bg-[#EAE1D3]/60'
                 }`}
               >
                 {label}
@@ -488,83 +576,72 @@ export function AboutView({
         </nav>
       </div>
 
-      <div className="max-w-5xl mx-auto px-5 sm:px-8 pt-10 sm:pt-14 pb-16 sm:pb-24 space-y-20 sm:space-y-24">
+      <div className="relative z-10 max-w-6xl mx-auto px-5 sm:px-8 pt-8 sm:pt-12 pb-16 sm:pb-24 space-y-20 sm:space-y-24">
         {/* =======================================================
-            CHƯƠNG 1 — VỀ DỰ ÁN
+            CHƯƠNG 1 — VỀ DỰ ÁN (EDITORIAL)
            ======================================================= */}
         <section
           ref={chapterProjectRef}
           id="chuong-ve-du-an"
           data-chapter="ve-du-an"
-          className="scroll-mt-20 space-y-16 sm:space-y-24"
+          className="scroll-mt-24 space-y-16 sm:space-y-20"
         >
-          {/* Hero 2 cột biên tập với Ảnh bìa chính thức Góc Thợ Quanh Ta */}
-          <div
-            ref={heroReveal.ref}
-            className={`space-y-12 transition-all duration-700 ease-out ${
-              heroReveal.visible
-                ? 'opacity-100 translate-y-0'
-                : 'opacity-0 translate-y-5'
-            }`}
-          >
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
-              <header className="lg:col-span-6 space-y-4">
-                <p className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-[#D46534]">
-                  VỀ DỰ ÁN · GÓC THỢ QUANH TA
+          <RevealUp className="space-y-12">
+            <header className="max-w-3xl space-y-4">
+              <div className="flex flex-wrap items-center gap-3">
+                <p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-sans text-[11px] font-bold uppercase tracking-[0.1em] text-[#AD2E24]">
+                  <span className="whitespace-nowrap">VỀ DỰ ÁN</span>
+                  <span aria-hidden="true">·</span>
+                  <span className="whitespace-nowrap">GÓC THỢ QUANH TA</span>
                 </p>
-                <h1
-                  className="font-display text-3xl sm:text-5xl font-extrabold text-[#25292E] tracking-tight leading-[1.12]"
-                  style={{ textWrap: 'balance' }}
-                >
-                  Hỏng đâu sửa liền — Thợ giỏi gần bên.
-                </h1>
-                <p className="font-serif-editorial italic text-base sm:text-lg text-[#615D57] leading-relaxed">
-                  Góc đồ nghề bình dị nhưng bền bỉ — nơi những món đồ quen được
-                  hồi sinh mỗi ngày giữa lòng TP.HCM.
-                </p>
-              </header>
+                <VintageStamp label="EST. 2026 · FTU2" tone="indigo" />
+              </div>
 
-              <figure className="lg:col-span-6">
-                <div className="rounded-3xl border border-[#E8DFD1] p-1.5 bg-white shadow-sm overflow-hidden">
-                  <img
-                    src={aboutGifSrc}
-                    alt="Câu chuyện Góc Thợ Quanh Ta"
-                    decoding="async"
-                    onError={handleAboutGifError}
-                    className="w-full h-auto object-cover rounded-[20px] block bg-[#F7F2E8]"
-                  />
-                </div>
-              </figure>
-            </div>
+              <h1
+                className="font-editorial-display text-3xl sm:text-5xl font-bold text-[#1E1C1A] tracking-tight leading-[1.24] text-balance"
+                style={{ textWrap: 'balance' }}
+              >
+                Hỏng đâu sửa liền —{' '}
+                <span className="italic text-[#AD2E24]">
+                  Thợ giỏi gần bên.
+                </span>
+              </h1>
 
-            {/* Vấn đề & Giải pháp — 2 thẻ song song thoáng sạch */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div className="rounded-3xl bg-white border border-[#E8DFD1] p-6 sm:p-8 space-y-3">
-                <p className="font-mono text-[11px] font-bold uppercase tracking-[0.15em] text-[#B93818]">
+              <p className="font-serif-editorial italic text-base sm:text-lg text-[#5A544C] leading-relaxed">
+                Góc đồ nghề bình dị nhưng bền bỉ — nơi những món đồ quen được
+                hồi sinh mỗi ngày giữa lòng{' '}
+                <span className="whitespace-nowrap">TP.HCM</span>.
+              </p>
+            </header>
+
+            {/* Vấn đề & Giải pháp — Lưới 2 cột kẻ đường mảnh */}
+            <div className="grid grid-cols-1 md:grid-cols-2 border-t border-l border-[#1E1C1A]/18">
+              <div className="border-r border-b border-[#1E1C1A]/18 bg-[#FAF6EF] p-6 sm:p-8 space-y-3">
+                <p className="font-sans text-[11px] font-bold uppercase tracking-[0.1em] text-[#AD2E24]">
                   Bối cảnh &amp; Vấn đề
                 </p>
-                <h2 className="font-display text-lg sm:text-xl font-bold text-[#25292E]">
+                <h2 className="font-editorial-display text-xl sm:text-2xl font-bold text-[#1E1C1A] leading-[1.26]">
                   Khoảng trống quanh những món đồ hỏng
                 </h2>
-                <p className="text-sm sm:text-[15px] text-[#615D57] leading-[1.82]">
+                <p className="text-sm sm:text-[15px] text-[#5A544C] leading-[1.82]">
                   Nhiều bạn trẻ, đặc biệt là sinh viên, khi giày dép bung keo,
-                  quần áo sứt chỉ hay balo gãy dây kéo thường phải vứt bỏ hoặc
-                  tốn chi phí lớn chỉ vì không biết địa chỉ sửa chữa uy tín, giá
-                  mềm quanh nơi mình sống.
+                  quần áo sứt chỉ, xe hư hay balo gãy dây kéo thường phải vứt bỏ
+                  hoặc tốn chi phí lớn chỉ vì không biết địa chỉ sửa chữa uy
+                  tín, giá mềm quanh nơi mình sống.
                 </p>
               </div>
 
-              <div className="rounded-3xl bg-white border border-[#E8DFD1] p-6 sm:p-8 space-y-3">
-                <p className="font-mono text-[11px] font-bold uppercase tracking-[0.15em] text-[#4F6B54]">
+              <div className="border-r border-b border-[#1E1C1A]/18 bg-[#FAF6EF] p-6 sm:p-8 space-y-3">
+                <p className="font-sans text-[11px] font-bold uppercase tracking-[0.1em] text-[#3C5641]">
                   Giải pháp cộng đồng
                 </p>
-                <h2 className="font-display text-lg sm:text-xl font-bold text-[#25292E]">
+                <h2 className="font-editorial-display text-xl sm:text-2xl font-bold text-[#1E1C1A] leading-[1.26]">
                   Bản đồ số cho những đôi tay lành nghề
                 </h2>
-                <p className="text-sm sm:text-[15px] text-[#615D57] leading-[1.82]">
+                <p className="text-sm sm:text-[15px] text-[#5A544C] leading-[1.82]">
                   Ngay ở những góc phố quen có rất nhiều cô chú thợ lành nghề
                   vẫn chưa hiện diện trên Google Maps.{' '}
-                  <strong className="font-bold text-[#1B3B82]">
+                  <strong className="font-bold text-[#19338A] whitespace-nowrap">
                     Góc Thợ Quanh Ta
                   </strong>{' '}
                   ra đời giúp bạn tìm đúng thợ gần nhà với giá bình dân, đồng
@@ -573,67 +650,75 @@ export function AboutView({
               </div>
             </div>
 
-            {/* Khối Sứ mệnh / Manifesto Quote — Đất nung trầm & đường chỉ may thủ công */}
-            <figure className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#9E3E20] via-[#B84C28] to-[#8C3419] text-[#F7F2E8] p-3 sm:p-4 shadow-[0_16px_38px_rgba(158,62,32,0.22)]">
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute -top-20 -right-16 w-64 h-64 rounded-full bg-[#F7D7C4]/12 blur-3xl"
-              />
-              <div className="relative z-10 rounded-2xl border border-dashed border-[#F7F2E8]/30 px-6 sm:px-10 py-8 sm:py-11 space-y-4">
-                <p className="font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-[#F7D7C4]">
-                  Sứ mệnh &amp; Câu chuyện dự án
-                </p>
+            {/* Khối Sứ mệnh / Manifesto — Indigo Blue × Workshop Orange Print Spread */}
+            <figure className="relative overflow-hidden bg-[#19338A] text-[#F5EFE6] p-3 sm:p-4 border border-[#1E1C1A]/20">
+              <div className="border border-dashed border-[#F5EFE6]/30 px-6 sm:px-10 py-8 sm:py-11 space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-sans text-[11px] font-bold uppercase tracking-[0.1em] text-[#EA652B]">
+                    <span className="whitespace-nowrap">SMALL CORNERS,</span>
+                    <span className="whitespace-nowrap">TIMELESS STORIES</span>
+                    <span aria-hidden="true">·</span>
+                    <span className="whitespace-nowrap">SỨ MỆNH DỰ ÁN</span>
+                  </p>
+                  <VintageStamp label="WE HELP OTHERS" tone="cream" />
+                </div>
                 <blockquote
-                  className="font-serif-editorial italic text-xl sm:text-2xl md:text-[26px] leading-[1.52] text-[#F7F2E8] max-w-3xl"
+                  className="font-editorial-display italic text-xl sm:text-2xl md:text-[30px] leading-[1.42] text-[#F5EFE6] max-w-3xl"
                   style={{ textWrap: 'balance' }}
                 >
                   &ldquo;Mỗi chiếc khóa được tra dầu, mỗi đôi giày được khâu lại
                   không chỉ giúp một món đồ sống thêm nhiều năm nữa — mà còn giữ
-                  ấm sinh kế cho những người thợ lặng lẽ ở từng góc phố Sài
-                  Gòn.&rdquo;
+                  ấm sinh kế cho những người thợ lặng lẽ ở từng góc phố{' '}
+                  <span className="whitespace-nowrap">Sài Gòn</span>.&rdquo;
                 </blockquote>
-                <figcaption className="pt-2 border-t border-dashed border-[#F7F2E8]/22 flex flex-wrap items-center justify-between gap-2 text-xs text-[#F7D7C4]/90">
-                  <span className="font-mono font-semibold tracking-wide">
-                    Góc Thợ Quanh Ta · Team WHO (FTU HCMC)
+                <figcaption className="pt-3 border-t border-dashed border-[#F5EFE6]/25 flex flex-wrap items-center justify-between gap-2 text-xs text-[#F5EFE6]/80">
+                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1 font-sans font-semibold tracking-wide">
+                    <span className="whitespace-nowrap">Góc Thợ Quanh Ta</span>
+                    <span aria-hidden="true">·</span>
+                    <span className="whitespace-nowrap">Team WHO</span>
+                    <span className="whitespace-nowrap">(FTU2)</span>
                   </span>
-                  <span className="font-serif-editorial italic">
-                    Nhẹ ví tiền · Ấm tình người · Xanh thành phố
+                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1 font-serif-editorial italic text-[#EA652B]">
+                    <span className="whitespace-nowrap">Nhẹ ví tiền</span>
+                    <span aria-hidden="true">·</span>
+                    <span className="whitespace-nowrap">Ấm tình người</span>
+                    <span aria-hidden="true">·</span>
+                    <span className="whitespace-nowrap">Xanh thành phố</span>
                   </span>
                 </figcaption>
               </div>
             </figure>
-          </div>
+          </RevealUp>
 
-          {/* 3 Giá trị cốt lõi */}
-          <div ref={valuesReveal.ref} className="space-y-6">
-            <div className="flex items-end justify-between gap-4 border-b border-dashed border-[#DFD3C2] pb-4">
-              <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#25292E] tracking-tight">
-                Ba giá trị cốt lõi
-              </h2>
-              <span className="font-serif-editorial italic text-xs sm:text-sm text-[#615D57] hidden sm:inline">
+          {/* 3 Giá trị cốt lõi — Hairline 3 cột */}
+          <div className="space-y-6">
+            <div className="flex items-end justify-between gap-4">
+              <div>
+                <p className="font-sans text-[10.5px] font-bold uppercase tracking-[0.1em] text-[#AD2E24]">
+                  CORE VALUES
+                </p>
+                <h2 className="font-editorial-display text-2xl sm:text-3xl font-bold text-[#1E1C1A] leading-[1.24]">
+                  Ba giá trị cốt lõi
+                </h2>
+              </div>
+              <span className="font-serif-editorial italic text-xs sm:text-sm text-[#5A544C] hidden sm:inline">
                 Nhẹ ví tiền · Ấm tình người · Xanh thành phố
               </span>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-              {CORE_VALUES.map((item, idx) => (
+            <div className="grid grid-cols-1 md:grid-cols-3 border-t border-l border-[#1E1C1A]/18">
+              {CORE_VALUES.map((item) => (
                 <article
-                  key={item.number}
-                  style={{
-                    transitionDelay: valuesReveal.visible
-                      ? `${idx * 100}ms`
-                      : '0ms',
-                  }}
-                  className={`rounded-2xl bg-white border border-[#E8DFD1] p-6 sm:p-7 space-y-3.5 transition-all duration-300 ease-out hover:-translate-y-0.5 hover:border-[#D46534]/50 hover:shadow-sm ${
-                    valuesReveal.visible
-                      ? 'opacity-100 translate-y-0'
-                      : 'opacity-0 translate-y-6'
-                  }`}
+                  key={item.key}
+                  className="border-r border-b border-[#1E1C1A]/18 bg-[#FAF6EF] p-6 sm:p-7 space-y-3"
                 >
-                  <p className="font-mono text-xs font-bold tracking-[0.14em] text-[#D46534] uppercase tabular-nums">
-                    {item.number} · {item.title}
+                  <p className="font-sans text-[10.5px] font-bold uppercase tracking-[0.1em] text-[#AD2E24]">
+                    {item.tag}
                   </p>
-                  <p className="text-sm text-[#615D57] leading-[1.75]">
+                  <h3 className="font-editorial-display text-xl font-bold text-[#1E1C1A] leading-[1.26]">
+                    {item.title}
+                  </h3>
+                  <p className="text-sm text-[#5A544C] leading-[1.75]">
                     {item.description}
                   </p>
                 </article>
@@ -644,66 +729,65 @@ export function AboutView({
           {/* Dải số liệu ấn tượng (LIVE Supabase + Count-Up Monospace) */}
           <div
             ref={statsReveal.ref}
-            className={`rounded-3xl bg-white border border-[#E8DFD1] px-6 sm:px-8 py-8 sm:py-10 shadow-[0_8px_24px_rgba(37,41,46,0.04)] transition-all duration-700 ease-out ${
-              statsReveal.visible
-                ? 'opacity-100 translate-y-0'
-                : 'opacity-0 translate-y-5'
-            }`}
+            className="border border-[#1E1C1A]/18 bg-[#FAF6EF] px-6 sm:px-8 py-8 sm:py-10"
           >
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-6 sm:gap-8 divide-y-0 lg:divide-x lg:divide-dashed divide-[#DFD3C2]">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-6 sm:gap-8 lg:divide-x lg:divide-dashed divide-[#1E1C1A]/18">
               <div className="space-y-1">
-                <p className="font-mono text-3xl sm:text-4xl font-bold text-[#1B3B82] tabular-nums tracking-tight">
+                <p className="font-mono text-3xl sm:text-4xl font-bold text-[#19338A] tabular-nums tracking-tight">
                   {animatedArtisans}
                 </p>
-                <p className="text-xs sm:text-[13px] font-semibold text-[#25292E]">
+                <p className="text-xs sm:text-[13px] font-semibold text-[#1E1C1A]">
                   Cô chú thợ đã xác minh
                 </p>
-                <p className="text-[11px] text-[#615D57]">
+                <p className="text-[11px] text-[#5A544C]">
                   Đồng bộ trực tiếp trên bản đồ
                 </p>
               </div>
 
               <div className="space-y-1 lg:pl-7">
-                <p className="font-mono text-3xl sm:text-4xl font-bold text-[#D46534] tabular-nums tracking-tight">
+                <p className="font-mono text-3xl sm:text-4xl font-bold text-[#EA652B] tabular-nums tracking-tight">
                   {animatedRevived}
                 </p>
-                <p className="text-xs sm:text-[13px] font-semibold text-[#25292E]">
+                <p className="text-xs sm:text-[13px] font-semibold text-[#1E1C1A]">
                   Món đồ đã được hồi sinh
                 </p>
-                <p className="text-[11px] text-[#615D57]">
+                <p className="text-[11px] text-[#5A544C]">
                   Sửa bền thay vì vứt bỏ
                 </p>
               </div>
 
               <div className="space-y-1 lg:pl-7">
-                <p className="font-mono text-3xl sm:text-4xl font-bold text-[#B93818] tabular-nums tracking-tight">
+                <p className="font-mono text-3xl sm:text-4xl font-bold text-[#AD2E24] tabular-nums tracking-tight">
                   {animatedArticles}
                 </p>
-                <p className="text-xs sm:text-[13px] font-semibold text-[#25292E]">
+                <p className="text-xs sm:text-[13px] font-semibold text-[#1E1C1A]">
                   Bài viết trên Bản tin
                 </p>
-                <p className="text-[11px] text-[#615D57]">
+                <p className="text-[11px] text-[#5A544C]">
                   Chuyện nghề &amp; mẹo sống xanh
                 </p>
               </div>
 
               <div className="space-y-1 lg:pl-7">
-                <p className="font-mono text-3xl sm:text-4xl font-bold text-[#4F6B54] tabular-nums tracking-tight">
+                <p className="font-mono text-3xl sm:text-4xl font-bold text-[#3C5641] tabular-nums tracking-tight">
                   {animatedTeam}
                 </p>
-                <p className="text-xs sm:text-[13px] font-semibold text-[#25292E]">
+                <p className="text-xs sm:text-[13px] font-semibold text-[#1E1C1A]">
                   Thành viên &amp; CTV thực địa
                 </p>
-                <p className="text-[11px] text-[#615D57]">
+                <p className="text-[11px] text-[#5A544C]">
                   Phủ{' '}
-                  <span className="font-mono font-semibold text-[#25292E]">
+                  <span className="font-sans font-semibold tabular-nums text-[#1E1C1A]">
                     {Math.max(1, districtsCount)}
                   </span>{' '}
-                  khu vực tại TP.HCM
+                  khu vực tại{' '}
+                  <span className="whitespace-nowrap">TP.HCM</span>
                 </p>
               </div>
             </div>
           </div>
+
+          <RedThreadDivider />
 
           {/* Hành trình dự án — Sợi chỉ đỏ đứt nét */}
           <div
@@ -716,10 +800,10 @@ export function AboutView({
             className="scroll-mt-24 space-y-8"
           >
             <div className="space-y-1.5">
-              <p className="font-mono text-[11px] font-bold uppercase tracking-[0.14em] text-[#B93818]">
+              <p className="font-sans text-[11px] font-bold uppercase tracking-[0.1em] text-[#AD2E24]">
                 Hành trình dự án
               </p>
-              <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#25292E] tracking-tight">
+              <h2 className="font-editorial-display text-2xl sm:text-3xl font-bold text-[#1E1C1A] leading-[1.24]">
                 Từng bước đi từ ý tưởng đến góc phố
               </h2>
             </div>
@@ -727,11 +811,11 @@ export function AboutView({
             <div className="relative pl-7 sm:pl-9 space-y-8">
               <div
                 aria-hidden="true"
-                className="absolute left-[11px] sm:left-[13px] top-2 bottom-2 border-l-2 border-dashed border-[#DFD3C2]"
+                className="absolute left-[11px] sm:left-[13px] top-2 bottom-2 border-l-2 border-dashed border-[#1E1C1A]/20"
               />
               <div
                 aria-hidden="true"
-                className={`absolute left-[11px] sm:left-[13px] top-2 border-l-2 border-dashed border-[#B93818] transition-all duration-1000 ease-out ${
+                className={`absolute left-[11px] sm:left-[13px] top-2 border-l-2 border-dashed border-[#AD2E24] transition-all duration-1000 ease-out ${
                   timelineReveal.visible ? 'h-[72%]' : 'h-0'
                 }`}
               />
@@ -741,7 +825,7 @@ export function AboutView({
                   key={milestone.title}
                   style={{
                     transitionDelay: timelineReveal.visible
-                      ? `${idx * 130}ms`
+                      ? `${idx * 110}ms`
                       : '0ms',
                   }}
                   className={`relative transition-all duration-700 ease-out ${
@@ -752,12 +836,12 @@ export function AboutView({
                 >
                   <span
                     aria-hidden="true"
-                    className={`absolute -left-[22px] sm:-left-[28px] top-1.5 w-3 h-3 rounded-full ring-4 ring-[#F7F2E8] transition-colors ${
+                    className={`absolute -left-[22px] sm:-left-[28px] top-1.5 w-3 h-3 rounded-full ring-4 ring-[#F5EFE6] ${
                       milestone.status === 'current'
-                        ? 'bg-[#D46534]'
+                        ? 'bg-[#EA652B]'
                         : milestone.status === 'done'
-                          ? 'bg-[#1B3B82]'
-                          : 'bg-[#D9CBB8]'
+                          ? 'bg-[#19338A]'
+                          : 'bg-[#C4B9AA]'
                     }`}
                   />
 
@@ -765,20 +849,20 @@ export function AboutView({
                     <span
                       className={`font-mono text-xs font-bold tabular-nums uppercase tracking-wider shrink-0 sm:w-20 ${
                         milestone.status === 'current'
-                          ? 'text-[#D46534]'
+                          ? 'text-[#EA652B]'
                           : milestone.status === 'done'
-                            ? 'text-[#1B3B82]'
-                            : 'text-[#8A847C]'
+                            ? 'text-[#19338A]'
+                            : 'text-[#7A736A]'
                       }`}
                     >
                       {milestone.date}
                     </span>
 
                     <div className="space-y-1">
-                      <h3 className="font-display text-base font-bold text-[#25292E]">
+                      <h3 className="font-editorial-display text-lg font-bold text-[#1E1C1A]">
                         {milestone.title}
                       </h3>
-                      <p className="text-sm text-[#615D57] leading-relaxed max-w-2xl">
+                      <p className="text-sm text-[#5A544C] leading-relaxed max-w-2xl">
                         {milestone.description}
                       </p>
                     </div>
@@ -789,39 +873,30 @@ export function AboutView({
           </div>
 
           {/* 3 Cam kết đạo đức cộng đồng */}
-          <div ref={ethicsReveal.ref} className="space-y-5">
+          <div className="space-y-5">
             <div className="space-y-1.5">
-              <p className="font-mono text-[11px] font-bold uppercase tracking-[0.14em] text-[#4F6B54]">
+              <p className="font-sans text-[11px] font-bold uppercase tracking-[0.1em] text-[#3C5641]">
                 Nguyên tắc hoạt động
               </p>
-              <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#25292E] tracking-tight">
+              <h2 className="font-editorial-display text-2xl sm:text-3xl font-bold text-[#1E1C1A] leading-[1.24]">
                 Ba cam kết đạo đức cộng đồng
               </h2>
             </div>
 
-            <div className="divide-y divide-dashed divide-[#DFD3C2] rounded-3xl bg-white border border-[#E8DFD1] overflow-hidden">
-              {ETHICS_COMMITMENTS.map(({ title, description, Icon }, idx) => (
+            <div className="divide-y divide-dashed divide-[#1E1C1A]/18 border border-[#1E1C1A]/18 bg-[#FAF6EF] overflow-hidden">
+              {ETHICS_COMMITMENTS.map(({ title, description, Icon }) => (
                 <div
                   key={title}
-                  style={{
-                    transitionDelay: ethicsReveal.visible
-                      ? `${idx * 90}ms`
-                      : '0ms',
-                  }}
-                  className={`p-5 sm:px-7 sm:py-6 flex items-start gap-4 transition-all duration-700 ease-out hover:bg-[#F7F2E8]/70 ${
-                    ethicsReveal.visible
-                      ? 'opacity-100 translate-y-0'
-                      : 'opacity-0 translate-y-4'
-                  }`}
+                  className="p-5 sm:px-7 sm:py-6 flex items-start gap-4 hover:bg-[#F5EFE6]/70 transition-colors"
                 >
-                  <span className="w-9 h-9 rounded-xl bg-[#EDF3EE] border border-[#4F6B54]/15 text-[#4F6B54] flex items-center justify-center shrink-0 mt-0.5">
+                  <span className="w-9 h-9 rounded-full bg-[#4F6B54]/12 border border-[#4F6B54]/25 text-[#3C5641] flex items-center justify-center shrink-0 mt-0.5">
                     <Icon className="w-4 h-4" strokeWidth={2} />
                   </span>
                   <div className="space-y-1">
-                    <h3 className="font-display text-sm sm:text-[15px] font-bold text-[#25292E]">
+                    <h3 className="font-editorial-display text-base sm:text-lg font-bold text-[#1E1C1A]">
                       {title}
                     </h3>
-                    <p className="text-xs sm:text-sm text-[#615D57] leading-relaxed">
+                    <p className="text-xs sm:text-sm text-[#5A544C] leading-relaxed">
                       {description}
                     </p>
                   </div>
@@ -833,78 +908,97 @@ export function AboutView({
       </div>
 
       {/* =======================================================
-          CHƯƠNG 2 — VỀ CHÚNG MÌNH (TEAM WHO 3 TẦNG & LOGO FTU TRÊN DẢI GIẤY KRAFT ẤM)
+          CHƯƠNG 2 — TEAM WHO (HAIRLINE DIRECTORY GRID 3 TẦNG + BỘ LỌC 3 BAN)
          ======================================================= */}
       <section
         ref={chapterTeamRef}
         id="chuong-ve-chung-minh"
         data-chapter="ve-chung-minh"
-        className="scroll-mt-20 bg-[#EFE7D8]/70 border-y border-dashed border-[#D8CBB8] py-16 sm:py-24"
+        className="scroll-mt-20 bg-[#EAE1D3]/65 border-y border-[#1E1C1A]/18 py-16 sm:py-24"
       >
-        <div className="max-w-5xl mx-auto px-5 sm:px-8 space-y-12 sm:space-y-14">
-          <div
-            ref={teamHeaderReveal.ref}
-            className={`transition-all duration-700 ease-out ${
-              teamHeaderReveal.visible
-                ? 'opacity-100 translate-y-0'
-                : 'opacity-0 translate-y-5'
-            }`}
-          >
+        <div className="max-w-7xl mx-auto px-5 sm:px-8 space-y-12 sm:space-y-14">
+          <RevealUp>
             <header className="flex flex-col items-center text-center mb-8 md:mb-10">
-              <div className="inline-flex items-center justify-center gap-4 md:gap-5">
-                <span className="w-14 h-14 md:w-16 md:h-16 rounded-full overflow-hidden bg-white ring-2 ring-[#E8DFD1] shadow-md shrink-0 transition-transform duration-300 hover:scale-105">
-                  <img
-                    src={FTU_LOGO_SRC}
-                    alt="Logo Trường Đại học Ngoại thương (FTU)"
-                    className="w-full h-full object-cover scale-[1.03]"
-                  />
-                </span>
+              <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-4">
+                <div className="inline-flex items-center gap-2.5 sm:gap-3">
+                  <span className="w-12 h-12 sm:w-14 sm:h-14 rounded-full overflow-hidden bg-white border border-[#1E1C1A]/18 shrink-0">
+                    <img
+                      src={FTU_LOGO_SRC}
+                      alt="Logo Trường Đại học Ngoại thương (FTU)"
+                      className="w-full h-full object-cover scale-[1.03]"
+                    />
+                  </span>
+                  <span className="w-12 h-12 sm:w-14 sm:h-14 rounded-full overflow-hidden bg-white border border-[#1E1C1A]/18 shrink-0">
+                    <img
+                      src={GTQT_LOGO_SRC}
+                      alt="Logo Dự án Góc Thợ Quanh Ta"
+                      className="w-full h-full object-cover"
+                    />
+                  </span>
+                </div>
 
                 <span
                   aria-hidden="true"
-                  className="h-9 md:h-11 w-px bg-[#DFD3C2] shrink-0"
+                  className="h-10 sm:h-12 w-px bg-[#1E1C1A]/25 shrink-0"
                 />
 
-                <h2 className="font-display text-3xl sm:text-4xl md:text-5xl font-extrabold tracking-tight text-[#25292E] leading-none">
-                  TEAM <span className="text-[#D46534]">WHO</span>
+                <h2 className="font-editorial-display text-3xl sm:text-4xl md:text-5xl font-bold tracking-tight text-[#1E1C1A] leading-[1.22] whitespace-nowrap">
+                  TEAM <span className="text-[#EA652B]">WHO</span>
                 </h2>
               </div>
 
-              <p className="mt-3.5 md:mt-4 text-sm md:text-base text-[#615D57] font-medium leading-relaxed max-w-2xl">
-                <span className="font-bold text-[#1B3B82]">
+              <p className="mt-3.5 md:mt-4 text-sm md:text-base text-[#5A544C] font-medium leading-relaxed max-w-2xl text-balance">
+                <span className="font-bold text-[#19338A] whitespace-nowrap">
                   Lớp Học phần KDO441
                 </span>
-                <span className="mx-1.5 text-[#DFD3C2]" aria-hidden="true">
+                <span className="mx-1.5 text-[#1E1C1A]/25" aria-hidden="true">
                   ·
                 </span>
-                Phân hiệu Trường Đại học Ngoại thương tại TP. Hồ Chí Minh
+                Phân hiệu Trường Đại học Ngoại thương tại{' '}
+                <span className="whitespace-nowrap">TP. Hồ Chí Minh</span>
               </p>
 
               <p
-                className="font-serif-editorial mt-5 md:mt-6 text-xl sm:text-2xl md:text-[26px] font-semibold text-[#25292E] tracking-tight leading-snug"
+                className="font-editorial-display italic mt-5 md:mt-6 text-xl sm:text-2xl md:text-[28px] text-[#1E1C1A] tracking-tight leading-[1.28]"
                 style={{ textWrap: 'balance' }}
               >
-                &ldquo;Who are we? We are WHO -{' '}
-                <span className="text-[#B93818] italic">We Help Others!</span>
+                &ldquo;Who are we? We are WHO —{' '}
+                <span className="text-[#AD2E24] whitespace-nowrap">
+                  We Help Others!
+                </span>
                 &rdquo;
               </p>
             </header>
 
-            <figure className="space-y-3">
-              <div className="group aspect-[16/9] w-full rounded-3xl overflow-hidden bg-[#EFE7D8] border border-[#E8DFD1] shadow-[0_12px_32px_rgba(37,41,46,0.06)]">
-                <img
-                  src={TEAM_WHO_PHOTO_SRC}
-                  alt="Ảnh tập thể 9 thành viên Team WHO — Lớp Học phần KDO441 FTU HCMC"
-                  className="w-full h-full object-cover object-center transition-transform duration-700 ease-out group-hover:scale-[1.03]"
-                />
+            <figure className="space-y-3 max-w-6xl mx-auto">
+              <div className="border border-[#1E1C1A]/20 bg-[#FAF6EF] p-2">
+                <div className="group aspect-[16/9] w-full overflow-hidden bg-[#EAE1D3] relative">
+                  <img
+                    src={TEAM_WHO_PHOTO_SRC}
+                    alt="Ảnh tập thể 9 thành viên Team WHO — Lớp Học phần KDO441 FTU HCMC"
+                    className="w-full h-full object-cover object-center editorial-film-photo transition-transform duration-700 ease-out group-hover:scale-[1.02]"
+                  />
+                  <div className="absolute bottom-3 left-3 sm:bottom-5 sm:left-5 px-3.5 py-1.5 rounded-full bg-[#132257]/90 border border-[#F5EFE6]/25 text-[#F5EFE6] font-sans text-[10.5px] sm:text-[11px] font-semibold tracking-[0.09em] uppercase tabular-nums">
+                    9 THÀNH VIÊN · 3 BAN CHUYÊN MÔN
+                  </div>
+                </div>
               </div>
-              <figcaption className="text-center font-mono text-xs text-[#615D57] font-medium">
-                9 mảnh ghép của Team WHO — LỚP HỌC PHẦN KDO441 FTU HCMC
+              <figcaption className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-center font-sans text-xs text-[#5A544C] font-medium">
+                <span>
+                  9 mảnh ghép của{' '}
+                  <span className="whitespace-nowrap font-semibold text-[#1E1C1A]">
+                    Team WHO
+                  </span>
+                </span>
+                <span aria-hidden="true">—</span>
+                <span className="whitespace-nowrap">LỚP HỌC PHẦN KDO441</span>
+                <span aria-hidden="true">·</span>
+                <span className="whitespace-nowrap">FTU2</span>
               </figcaption>
             </figure>
-          </div>
+          </RevealUp>
 
-          {/* 4 Nút lọc phân ban căn giữa */}
+          {/* Bộ lọc 3 Ban chuyên môn */}
           <div className="space-y-10">
             <div
               role="tablist"
@@ -916,10 +1010,10 @@ export function AboutView({
                 role="tab"
                 aria-selected={selectedDepartment === 'Tất cả'}
                 onClick={() => setSelectedDepartment('Tất cả')}
-                className={`min-h-[38px] px-4 py-1.5 rounded-full text-xs font-semibold transition-all duration-200 whitespace-nowrap border ${
+                className={`min-h-[36px] px-4 py-1.5 rounded-full text-xs font-semibold transition-colors whitespace-nowrap border ${
                   selectedDepartment === 'Tất cả'
-                    ? 'bg-[#1B3B82] text-[#F7F2E8] border-[#1B3B82]'
-                    : 'bg-[#FAF6EE] border-[#DFD3C2] text-[#615D57] hover:border-[#1B3B82]/50 hover:text-[#25292E]'
+                    ? 'bg-[#132257] text-[#F5EFE6] border-[#132257]'
+                    : 'bg-[#FAF6EF] border-[#1E1C1A]/20 text-[#5A544C] hover:border-[#132257] hover:text-[#1E1C1A]'
                 }`}
               >
                 Tất cả ({TEAM_WHO_MEMBERS.length})
@@ -927,6 +1021,7 @@ export function AboutView({
 
               {TEAM_DEPARTMENTS.map((dept) => {
                 const isActive = selectedDepartment === dept;
+                const deptStyle = getDepartmentBadgeClasses(dept);
                 return (
                   <button
                     key={dept}
@@ -934,100 +1029,144 @@ export function AboutView({
                     role="tab"
                     aria-selected={isActive}
                     onClick={() => setSelectedDepartment(dept)}
-                    className={`min-h-[38px] px-4 py-1.5 rounded-full text-xs font-semibold transition-all duration-200 whitespace-nowrap border ${
+                    className={`min-h-[36px] px-4 py-1.5 rounded-full text-xs font-semibold transition-colors whitespace-nowrap border inline-flex items-center gap-1.5 ${
                       isActive
-                        ? 'bg-[#1B3B82] text-[#F7F2E8] border-[#1B3B82]'
-                        : 'bg-[#FAF6EE] border-[#DFD3C2] text-[#615D57] hover:border-[#1B3B82]/50 hover:text-[#25292E]'
+                        ? deptStyle.activePill
+                        : 'bg-[#FAF6EF] border-[#1E1C1A]/20 text-[#5A544C] hover:border-[#19338A] hover:text-[#1E1C1A]'
                     }`}
                   >
-                    {dept} ({departmentCounts[dept]})
+                    <span
+                      aria-hidden="true"
+                      className={`w-2 h-2 rounded-full ${
+                        isActive ? 'bg-[#F5EFE6]' : deptStyle.dot
+                      }`}
+                    />
+                    <span>
+                      {dept} ({departmentCounts[dept]})
+                    </span>
                   </button>
                 );
               })}
             </div>
 
-            <div ref={teamGridReveal.ref}>
-              {selectedDepartment === 'Tất cả' ? (
-                <div className="space-y-8 md:space-y-10">
-                  {/* Tầng 1: Project Leader Spotlight */}
-                  {projectLeader && (
-                    <article
-                      className={`group max-w-3xl mx-auto rounded-3xl bg-[#FAF6EE] border border-[#1B3B82]/30 hover:border-[#1B3B82] overflow-hidden hover:shadow-[0_14px_34px_rgba(37,41,46,0.09)] hover:-translate-y-1 transition-all duration-300 ease-out grid grid-cols-1 md:grid-cols-12 ${
-                        teamGridReveal.visible
-                          ? 'opacity-100 translate-y-0'
-                          : 'opacity-0 translate-y-5'
-                      }`}
-                    >
-                      <div className="md:col-span-5 p-3 pb-0 md:p-3 md:pr-0">
-                        <div className="aspect-square md:aspect-auto md:h-full min-h-[260px] w-full rounded-2xl overflow-hidden bg-[#EFE7D8] relative">
-                          <MemberPortrait member={projectLeader} large />
+            {/* Tầng 1 — Project Leader (Card ngang nổi bật khi có) */}
+            {groupedMembers.pl.length > 0 && (
+              <div className="space-y-3 max-w-6xl mx-auto">
+                <p className="font-sans text-[10.5px] font-bold uppercase tracking-[0.1em] text-[#AD2E24]">
+                  PROJECT LEADER
+                </p>
+                {groupedMembers.pl.map((pl) => (
+                  <article
+                    key={pl.id}
+                    className="grid grid-cols-1 md:grid-cols-12 border border-[#1E1C1A]/18 bg-[#FAF6EF]"
+                  >
+                    <div className="md:col-span-4 aspect-[4/4] md:aspect-auto md:min-h-[300px] overflow-hidden border-b md:border-b-0 md:border-r border-[#1E1C1A]/16 bg-[#EAE1D3]">
+                      {pl.avatarUrl ? (
+                        <img
+                          src={pl.avatarUrl}
+                          alt={`${pl.name} — Project Leader`}
+                          className={`w-full h-full object-cover editorial-film-photo ${
+                            pl.avatarPosition ?? 'object-top'
+                          }`}
+                        />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center font-editorial-display text-5xl font-bold text-[#19338A]">
+                          {pl.initials}
                         </div>
-                      </div>
-
-                      <div className="md:col-span-7 flex flex-col justify-center p-6 md:p-8">
-                        <div className="flex items-center justify-between gap-3">
-                          <span className="inline-flex items-center px-3 py-1 rounded-full bg-[#EEF2FA] border border-[#1B3B82]/20 text-[#1B3B82] font-mono text-[10.5px] font-bold tracking-wider uppercase">
-                            {projectLeader.role}
+                      )}
+                    </div>
+                    <div className="md:col-span-8 p-6 sm:p-8 flex flex-col justify-between gap-5">
+                      <div className="space-y-3">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="px-3 py-0.5 rounded-full bg-[#AD2E24] text-[#F5EFE6] font-sans text-[10.5px] font-bold uppercase tracking-[0.09em]">
+                            Project Leader
                           </span>
-
+                          {pl.departments.map((dept) => (
+                            <span
+                              key={dept}
+                              className={`px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${getDepartmentBadgeClasses(dept).pill}`}
+                            >
+                              {pl.departmentDisplayLabel || dept}
+                            </span>
+                          ))}
+                        </div>
+                        <h3 className="font-editorial-display text-2xl sm:text-3xl font-bold text-[#1E1C1A] leading-[1.24]">
+                          {pl.name}
+                        </h3>
+                        <blockquote className="pt-3 border-t border-dashed border-[#1E1C1A]/18">
+                          <p className="font-serif-editorial italic text-base sm:text-lg leading-[1.75] text-[#1E1C1A]/90">
+                            &ldquo;{pl.quote}&rdquo;
+                          </p>
+                        </blockquote>
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[#1E1C1A]/14 text-xs">
+                        <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-sans font-semibold text-[11px] uppercase tracking-[0.08em] text-[#5A544C]">
+                          <span className="whitespace-nowrap">TRƯỞNG DỰ ÁN</span>
+                          <span aria-hidden="true">·</span>
+                          <span className="whitespace-nowrap">GÓC THỢ QUANH TA</span>
+                        </span>
+                        {pl.facebookUrl && (
                           <a
-                            href={projectLeader.facebookUrl}
+                            href={pl.facebookUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            aria-label={`Facebook của ${projectLeader.name}`}
-                            title={`Facebook của ${projectLeader.name}`}
-                            className="w-8 h-8 rounded-full text-[#8A847C] hover:bg-[#1B3B82] hover:text-[#F7F2E8] flex items-center justify-center shrink-0 transition-colors"
+                            className="editorial-underline inline-flex items-center gap-1 font-sans text-xs font-bold text-[#19338A] hover:text-[#AD2E24] whitespace-nowrap"
                           >
-                            <FacebookIcon className="w-4 h-4" />
+                            <span>↳ Kết nối Facebook</span>
+                            <ExternalLink className="w-3.5 h-3.5" />
                           </a>
-                        </div>
-
-                        <h3 className="font-display mt-4 text-2xl font-extrabold text-[#25292E] tracking-tight leading-snug">
-                          {projectLeader.name}
-                        </h3>
-
-                        <p className="mt-1 text-sm font-semibold text-[#1B3B82]">
-                          {projectLeader.departmentDisplayLabel}
-                        </p>
-
-                        <div
-                          aria-hidden="true"
-                          className="w-12 border-t border-dashed border-[#B93818]/40 my-4"
-                        />
-
-                        <p className="font-serif-editorial text-sm text-[#615D57] italic leading-relaxed">
-                          &ldquo;{projectLeader.quote}&rdquo;
-                        </p>
+                        )}
                       </div>
-                    </article>
-                  )}
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
 
-                  {/* Tầng 2: 3 Trưởng ban */}
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
-                    {departmentLeaders.map((leader, idx) =>
-                      renderPortraitMemberCard(leader, idx + 1, 'h-full')
-                    )}
-                  </div>
+            {/* Tầng 2 — Trưởng ban (Lưới tự thích ứng cân đối theo số lượng) */}
+            {groupedMembers.leaders.length > 0 && (
+              <div className="space-y-3 max-w-6xl mx-auto">
+                <p className="font-sans text-[10.5px] font-bold uppercase tracking-[0.1em] text-[#19338A]">
+                  TRƯỞNG CÁC BAN CHUYÊN MÔN
+                </p>
+                <div
+                  className={`grid ${getTeamTierGridClass(
+                    groupedMembers.leaders.length
+                  )} border-t border-l border-[#1E1C1A]/16`}
+                >
+                  {groupedMembers.leaders.map((leader) => (
+                    <TeamMemberDirectoryCard key={leader.id} member={leader} />
+                  ))}
+                </div>
+              </div>
+            )}
 
-                  {/* Tầng 3: 5 Thành viên */}
-                  <div className="flex flex-wrap justify-center gap-6">
-                    {regularMembers.map((member, idx) =>
-                      renderPortraitMemberCard(
-                        member,
-                        idx + 4,
-                        'w-full md:w-[calc(50%-12px)] lg:w-[calc(33.333%-16px)]'
-                      )
-                    )}
-                  </div>
+            {/* Tầng 3 — Thành viên (Tháp cân đối 1 – 3 – 5 trên Desktop, không khuyết ô trên Tablet & khi lọc ban) */}
+            {groupedMembers.members.length > 0 && (
+              <div className="space-y-3">
+                <p className="font-sans text-[10.5px] font-bold uppercase tracking-[0.1em] text-[#3C5641]">
+                  THÀNH VIÊN THỰC ĐỊA &amp; SÁNG TẠO
+                </p>
+                <div
+                  className={`grid ${getTeamTierGridClass(
+                    groupedMembers.members.length
+                  )} border-t border-l border-[#1E1C1A]/16`}
+                >
+                  {groupedMembers.members.map((member, idx) => (
+                    <TeamMemberDirectoryCard
+                      key={member.id}
+                      member={member}
+                      compact={groupedMembers.members.length >= 4}
+                      horizontalOnTablet={
+                        selectedDepartment === 'Tất cả' &&
+                        groupedMembers.members.length === 5 &&
+                        idx === 4
+                      }
+                    />
+                  ))}
                 </div>
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 max-w-4xl mx-auto items-stretch">
-                  {filteredDepartmentMembers.map((member, idx) =>
-                    renderPortraitMemberCard(member, idx, 'h-full')
-                  )}
-                </div>
-              )}
-            </div>
+              </div>
+            )}
           </div>
         </div>
       </section>
@@ -1035,57 +1174,52 @@ export function AboutView({
       {/* =======================================================
           CHƯƠNG 3 — KÊU GỌI ĐỒNG HÀNH
          ======================================================= */}
-      <div className="max-w-5xl mx-auto px-5 sm:px-8 py-16 sm:py-24">
+      <div className="max-w-6xl mx-auto px-5 sm:px-8 py-16 sm:py-24">
         <section
           ref={chapterJoinRef}
           id="chuong-dong-hanh"
           data-chapter="dong-hanh"
           className="scroll-mt-20"
         >
-          <div
-            ref={ctaReveal.ref}
-            className={`rounded-3xl bg-gradient-to-br from-[#23382B] to-[#2F4A38] text-[#F7F2E8] p-3 sm:p-4 shadow-[0_16px_40px_rgba(35,56,43,0.18)] transition-all duration-700 ease-out ${
-              ctaReveal.visible
-                ? 'opacity-100 translate-y-0'
-                : 'opacity-0 translate-y-5'
-            }`}
-          >
-            <div className="rounded-2xl border border-dashed border-[#F7F2E8]/26 px-5 sm:px-9 lg:px-11 py-8 sm:py-10">
-              <div className="max-w-2xl space-y-6">
-                <p className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-[#E9C496]">
-                  ĐỒNG HÀNH CÙNG CHÚNG MÌNH
-                </p>
+          <RevealUp>
+            <div className="bg-[#132257] text-[#F5EFE6] p-3 sm:p-4 border border-[#1E1C1A]/20">
+              <div className="border border-dashed border-[#F5EFE6]/25 px-6 sm:px-10 lg:px-12 py-9 sm:py-11">
+                <div className="max-w-2xl space-y-6">
+                  <p className="font-sans text-[11px] font-bold uppercase tracking-[0.1em] text-[#EA652B]">
+                    ĐỒNG HÀNH CÙNG CHÚNG MÌNH
+                  </p>
 
-                <h2
-                  className="font-display text-2xl sm:text-3xl font-extrabold leading-snug tracking-tight text-[#F7F2E8]"
-                  style={{ textWrap: 'balance' }}
-                >
-                  Biết một cô chú thợ lành nghề gần nhà? Cùng chúng mình nối dài
-                  bản đồ nhé.
-                </h2>
-
-                <div className="flex flex-wrap items-center gap-3 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('community')}
-                    className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#D46534] hover:bg-[#BC5326] text-[#F7F2E8] text-xs sm:text-sm font-bold inline-flex items-center gap-2 transition-colors"
+                  <h2
+                    className="font-editorial-display text-2xl sm:text-4xl font-bold leading-[1.26] tracking-tight text-[#F5EFE6] text-balance"
+                    style={{ textWrap: 'balance' }}
                   >
-                    <PlusCircle className="w-4 h-4" />
-                    <span>Tham gia Cộng đồng</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </button>
+                    Biết một cô chú thợ lành nghề gần nhà? Cùng chúng mình nối
+                    dài bản đồ nhé.
+                  </h2>
 
-                  <a
-                    href={`mailto:${PROJECT_CONTACT_EMAIL}`}
-                    className="min-h-[44px] px-5 py-2.5 rounded-full bg-white/10 hover:bg-white/18 border border-[#F7F2E8]/30 text-[#F7F2E8] text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors"
-                  >
-                    <Mail className="w-4 h-4" />
-                    <span>Liên hệ hợp tác / CTV</span>
-                  </a>
+                  <div className="flex flex-wrap items-center gap-3 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('community')}
+                      className="min-h-[44px] px-6 py-2.5 rounded-full bg-[#EA652B] hover:bg-[#D4551F] text-[#F5EFE6] text-xs sm:text-sm font-bold inline-flex items-center gap-2 transition-colors"
+                    >
+                      <PlusCircle className="w-4 h-4" />
+                      <span>Tham gia Cộng đồng</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+
+                    <a
+                      href={`mailto:${PROJECT_CONTACT_EMAIL}`}
+                      className="min-h-[44px] px-5 py-2.5 rounded-full border border-[#F5EFE6]/35 hover:bg-[#F5EFE6]/10 text-[#F5EFE6] text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors"
+                    >
+                      <Mail className="w-4 h-4" />
+                      <span>Liên hệ hợp tác / CTV</span>
+                    </a>
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
+          </RevealUp>
         </section>
       </div>
     </div>

@@ -149,6 +149,56 @@ export function findPotentialDuplicates(
   });
 }
 
+interface OsrmStepRaw {
+  distance?: number;
+  name?: string;
+  maneuver?: {
+    type?: string;
+    modifier?: string;
+  };
+}
+
+function translateOsrmManeuver(step: OsrmStepRaw): string {
+  const type = step.maneuver?.type ?? '';
+  const modifier = step.maneuver?.modifier ?? '';
+  const street = (step.name || '').trim();
+  const dist = Math.round(step.distance ?? 0);
+  const distText =
+    dist >= 1000
+      ? `${(dist / 1000).toFixed(1)} ki lô mét`
+      : dist >= 20
+        ? `${Math.round(dist / 10) * 10} mét`
+        : '';
+
+  const viaStreet = street ? ` vào đường ${street}` : '';
+  const alongStreet = street ? ` theo đường ${street}` : '';
+
+  if (type === 'arrive') {
+    return 'Bạn đã đến gần vị trí góc thợ';
+  }
+  if (type === 'depart') {
+    return `Xuất phát${alongStreet}${distText ? ` khoảng ${distText}` : ''}`;
+  }
+  if (type === 'roundabout' || type === 'rotary') {
+    return `Đi qua vòng xoay${viaStreet}${distText ? `, tiếp tục ${distText}` : ''}`;
+  }
+
+  let action = 'Đi thẳng';
+  if (modifier === 'left' || modifier === 'sharp left') {
+    action = 'Rẽ trái';
+  } else if (modifier === 'slight left') {
+    action = 'Chếch sang trái';
+  } else if (modifier === 'right' || modifier === 'sharp right') {
+    action = 'Rẽ phải';
+  } else if (modifier === 'slight right') {
+    action = 'Chếch sang phải';
+  } else if (modifier === 'uturn') {
+    action = 'Quay đầu xe';
+  }
+
+  return `${action}${viaStreet}${distText ? `, đi thêm ${distText}` : ''}`;
+}
+
 export async function fetchStreetRoute(
   origin: Coordinates,
   destination: Coordinates,
@@ -159,12 +209,21 @@ export async function fetchStreetRoute(
   distanceMeters: number;
   durationSeconds: number;
   isFallback: boolean;
+  steps: { instruction: string; distanceMeters: number; streetName?: string }[];
+  alternatives: {
+    label: string;
+    coordinates: [number, number][];
+    distanceMeters: number;
+    durationSeconds: number;
+    steps: { instruction: string; distanceMeters: number; streetName?: string }[];
+  }[];
+  selectedAlternativeIndex: number;
 }> {
   const profile = travelMode === 'walking' ? 'foot' : 'driving';
-  const url = `https://router.project-osrm.org/route/v1/${profile}/${origin.lng},${origin.lat};${destination.lng},${destination.lat}?overview=full&geometries=geojson`;
+  const url = `https://router.project-osrm.org/route/v1/${profile}/${origin.lng},${origin.lat};${destination.lng},${destination.lat}?overview=full&geometries=geojson&alternatives=true&steps=true`;
 
   const timeoutController = new AbortController();
-  const timer = window.setTimeout(() => timeoutController.abort(), 7000);
+  const timer = window.setTimeout(() => timeoutController.abort(), 7500);
 
   const combinedAbort = () => timeoutController.abort();
   if (signal) {
@@ -177,27 +236,65 @@ export async function fetchStreetRoute(
       throw new Error(`OSRM HTTP ${response.status}`);
     }
     const data = await response.json();
-    const route = data?.routes?.[0];
-    const coords: [number, number][] | undefined = route?.geometry?.coordinates?.map(
-      ([lng, lat]: [number, number]) => [lat, lng] as [number, number]
-    );
+    const rawRoutes: Array<{
+      distance: number;
+      duration: number;
+      geometry?: { coordinates?: [number, number][] };
+      legs?: Array<{ steps?: OsrmStepRaw[] }>;
+    }> = Array.isArray(data?.routes) ? data.routes : [];
 
-    if (!route || !coords || coords.length < 2) {
+    const parsedRoutes = rawRoutes
+      .map((route) => {
+        const coords: [number, number][] = (route.geometry?.coordinates ?? []).map(
+          ([lng, lat]: [number, number]) => [lat, lng] as [number, number]
+        );
+        if (coords.length < 2) return null;
+
+        const distanceMeters = route.distance;
+        const rawDuration = route.duration;
+        const urbanDuration =
+          travelMode === 'walking'
+            ? Math.max(60, Math.round(distanceMeters / 1.25))
+            : Math.max(60, Math.round(Math.max(rawDuration, distanceMeters / 6.2)));
+
+        const rawSteps: OsrmStepRaw[] = route.legs?.[0]?.steps ?? [];
+        const steps = rawSteps
+          .filter((s) => (s.distance ?? 0) >= 15 || s.maneuver?.type === 'arrive' || s.maneuver?.type === 'depart')
+          .map((s) => ({
+            instruction: translateOsrmManeuver(s),
+            distanceMeters: Math.round(s.distance ?? 0),
+            streetName: s.name || undefined,
+          }));
+
+        return {
+          coordinates: coords,
+          distanceMeters,
+          durationSeconds: urbanDuration,
+          steps,
+        };
+      })
+      .filter((r): r is NonNullable<typeof r> => r !== null)
+      // Luôn ưu tiên tuyến có quãng đường ngắn nhất lên đầu
+      .sort((a, b) => a.distanceMeters - b.distanceMeters);
+
+    if (parsedRoutes.length === 0) {
       throw new Error('Không tìm thấy tuyến đường');
     }
 
-    const distanceMeters: number = route.distance;
-    const rawDuration: number = route.duration;
-    const urbanDuration =
-      travelMode === 'walking'
-        ? Math.max(60, Math.round(distanceMeters / 1.25))
-        : Math.max(60, Math.round(Math.max(rawDuration, distanceMeters / 6.2)));
+    const alternatives = parsedRoutes.slice(0, 3).map((r, idx) => ({
+      label: idx === 0 ? 'Tuyến ngắn nhất' : `Tuyến thay thế ${idx + 1}`,
+      ...r,
+    }));
 
+    const shortest = alternatives[0];
     return {
-      coordinates: coords,
-      distanceMeters,
-      durationSeconds: urbanDuration,
+      coordinates: shortest.coordinates,
+      distanceMeters: shortest.distanceMeters,
+      durationSeconds: shortest.durationSeconds,
       isFallback: false,
+      steps: shortest.steps,
+      alternatives,
+      selectedAlternativeIndex: 0,
     };
   } catch {
     const straightKm = calculateDistanceKm(origin, destination);
@@ -205,16 +302,29 @@ export async function fetchStreetRoute(
     const speedMps = travelMode === 'walking' ? 1.25 : 6.0;
     const midLat = (origin.lat + destination.lat) / 2 + 0.0006;
     const midLng = (origin.lng + destination.lng) / 2 - 0.0005;
+    const fallbackCoords: [number, number][] = [
+      [origin.lat, origin.lng],
+      [midLat, midLng],
+      [destination.lat, destination.lng],
+    ];
+    const fallbackDuration = Math.max(60, Math.round(estRoadMeters / speedMps));
 
     return {
-      coordinates: [
-        [origin.lat, origin.lng],
-        [midLat, midLng],
-        [destination.lat, destination.lng],
-      ],
+      coordinates: fallbackCoords,
       distanceMeters: estRoadMeters,
-      durationSeconds: Math.max(60, Math.round(estRoadMeters / speedMps)),
+      durationSeconds: fallbackDuration,
       isFallback: true,
+      steps: [],
+      alternatives: [
+        {
+          label: 'Tuyến ước tính',
+          coordinates: fallbackCoords,
+          distanceMeters: estRoadMeters,
+          durationSeconds: fallbackDuration,
+          steps: [],
+        },
+      ],
+      selectedAlternativeIndex: 0,
     };
   } finally {
     window.clearTimeout(timer);
@@ -233,6 +343,21 @@ export function buildGoogleMapsDirectionsUrl(
     api: '1',
     destination: `${destination.lat},${destination.lng}`,
     travelmode: travelMode === 'walking' ? 'walking' : 'driving',
+  });
+  if (origin) {
+    params.set('origin', `${origin.lat},${origin.lng}`);
+  }
+  return `https://www.google.com/maps/dir/?${params.toString()}`;
+}
+
+export function buildGoogleMapsTransitUrl(
+  destination: Coordinates,
+  origin?: Coordinates | null
+): string {
+  const params = new URLSearchParams({
+    api: '1',
+    destination: `${destination.lat},${destination.lng}`,
+    travelmode: 'transit',
   });
   if (origin) {
     params.set('origin', `${origin.lat},${origin.lng}`);

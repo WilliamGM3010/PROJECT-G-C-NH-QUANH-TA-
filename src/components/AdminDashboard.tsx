@@ -780,65 +780,83 @@ export function AdminDashboard({
     }
   };
 
+  const totalModerationAlerts =
+    pendingSuggestions.length + unresolvedReportsCount + pendingThanks.length;
+
+  type PrimaryAdminGroup =
+    | 'overview'
+    | 'features'
+    | 'artisans'
+    | 'moderation'
+    | 'articles'
+    | 'team';
+
+  const activePrimaryGroup: PrimaryAdminGroup =
+    activeTab === 'pending' ||
+    activeTab === 'reports' ||
+    activeTab === 'thanks'
+      ? 'moderation'
+      : activeTab === 'accounts' || activeTab === 'audit'
+        ? 'team'
+        : activeTab;
+
   const navItems: {
-    id: AdminTabId;
+    group: PrimaryAdminGroup;
+    targetTab: AdminTabId;
     label: string;
     Icon: typeof BarChart3;
     badge?: number;
     badgeHighlight?: boolean;
     featured?: boolean;
   }[] = [
-    { id: 'overview', label: 'Tổng quan', Icon: BarChart3 },
     {
-      id: 'features',
+      group: 'overview',
+      targetTab: 'overview',
+      label: 'Tổng quan',
+      Icon: BarChart3,
+    },
+    {
+      group: 'features',
+      targetTab: 'features',
       label: 'Tổng quan & Tính năng web',
       Icon: Layers,
       badge: 13,
       featured: true,
     },
     {
-      id: 'articles',
-      label: 'Quản lý Bản tin',
-      Icon: Newspaper,
-      badge: articles.length,
-    },
-    {
-      id: 'pending',
-      label: 'Duyệt đề xuất',
-      Icon: ClipboardCheck,
-      badge: pendingSuggestions.length,
-      badgeHighlight: pendingSuggestions.length > 0,
-    },
-    {
-      id: 'artisans',
-      label: 'Quản lý cô chú thợ',
+      group: 'artisans',
+      targetTab: 'artisans',
+      label: 'Quản lý góc thợ',
       Icon: Wrench,
       badge: staleArtisansCount > 0 ? staleArtisansCount : artisans.length,
       badgeHighlight: staleArtisansCount > 0,
     },
     {
-      id: 'thanks',
-      label: 'Duyệt lưu bút',
-      Icon: Heart,
-      badge: pendingThanks.length,
-      badgeHighlight: pendingThanks.length > 0,
+      group: 'moderation',
+      targetTab:
+        pendingSuggestions.length > 0
+          ? 'pending'
+          : unresolvedReportsCount > 0
+            ? 'reports'
+            : pendingThanks.length > 0
+              ? 'thanks'
+              : 'pending',
+      label: 'Duyệt cộng đồng',
+      Icon: ClipboardCheck,
+      badge: totalModerationAlerts,
+      badgeHighlight: totalModerationAlerts > 0,
     },
     {
-      id: 'reports',
-      label: 'Báo cáo tình trạng',
-      Icon: Flag,
-      badge: unresolvedReportsCount,
-      badgeHighlight: unresolvedReportsCount > 0,
+      group: 'articles',
+      targetTab: 'articles',
+      label: 'Quản lý Bản tin',
+      Icon: Newspaper,
+      badge: articles.length,
     },
     {
-      id: 'audit',
-      label: 'Nhật ký hoạt động',
-      Icon: History,
-      badge: auditLogs.length,
-    },
-    {
-      id: 'accounts',
-      label: 'Quản lý tài khoản',
+      group: 'team',
+      targetTab: 'accounts',
+      label: 'Tài khoản & Nhật ký',
       Icon: Users,
       badge: adminAccounts.length,
     },
@@ -846,16 +864,16 @@ export function AdminDashboard({
 
   if (!hasAdminAccess) {
     return (
-      <div className="min-h-[100dvh] flex items-center justify-center bg-[#FDF8F2] p-6">
-        <div className="max-w-md w-full rounded-3xl bg-white border border-[#E6D5C3] shadow-lg p-7 text-center space-y-4">
-          <span className="w-12 h-12 rounded-2xl bg-[#B93818]/10 text-[#B93818] flex items-center justify-center mx-auto">
+      <div className="min-h-[100dvh] flex items-center justify-center bg-[#F5EFE6] p-6">
+        <div className="max-w-md w-full rounded-3xl bg-white border border-[#1E1C1A]/16 shadow-lg p-7 text-center space-y-4">
+          <span className="w-12 h-12 rounded-2xl bg-[#AD2E24]/10 text-[#AD2E24] flex items-center justify-center mx-auto">
             <Shield className="w-6 h-6" />
           </span>
           <div className="space-y-1.5">
-            <h1 className="text-lg font-bold text-[#162442]">
+            <h1 className="text-lg font-bold text-[#1E1C1A]">
               Khu vực chỉ dành cho quản trị viên
             </h1>
-            <p className="text-xs text-[#5C564E] leading-relaxed">
+            <p className="text-xs text-[#5A544C] leading-relaxed">
               Chỉ tài khoản có vai trò <strong>Super Admin</strong> hoặc{' '}
               <strong>Cộng tác viên</strong> mới có quyền truy cập Khu Quản Trị.
             </p>
@@ -863,7 +881,7 @@ export function AdminDashboard({
           <button
             type="button"
             onClick={onExitToMap}
-            className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#E86F2C] hover:bg-[#D25C1B] text-white text-sm font-semibold"
+            className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#EA652B] hover:bg-[#D4551F] text-white text-sm font-semibold"
           >
             Quay về bản đồ Góc Thợ
           </button>
@@ -873,7 +891,7 @@ export function AdminDashboard({
   }
 
   return (
-    <div className="min-h-[100dvh] flex flex-col bg-[#FDF8F2] text-[#162442]">
+    <div className="min-h-[100dvh] flex flex-col bg-[#F5EFE6] text-[#1E1C1A]">
       {/* Hidden file inputs cho CSV & JSON */}
       <input
         ref={csvArtisanInputRef}
@@ -898,9 +916,9 @@ export function AdminDashboard({
       />
 
       {/* Top Bar Khu Quản Trị */}
-      <header className="sticky top-0 z-30 h-16 px-4 sm:px-6 bg-white border-b border-[#E6D5C3] flex items-center justify-between gap-3">
+      <header className="sticky top-0 z-30 h-16 px-4 sm:px-6 bg-[#FAF6EF] border-b border-[#1E1C1A]/14 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
-          <span className="relative w-10 h-10 rounded-full overflow-hidden bg-white ring-2 ring-[#1B3B82]/20 shadow-sm shrink-0">
+          <span className="relative w-10 h-10 rounded-full overflow-hidden bg-white ring-1 ring-[#19338A]/25 shrink-0">
             <img
               src={GTQT_LOGO_SRC}
               alt="Góc Thợ Quanh Ta"
@@ -908,14 +926,14 @@ export function AdminDashboard({
             />
           </span>
           <div className="min-w-0">
-            <p className="font-display text-sm sm:text-base font-bold text-[#162442] truncate">
+            <p className="font-editorial-display text-sm sm:text-base font-bold text-[#1E1C1A] truncate">
               Khu Quản Trị · Góc Thợ Quanh Ta
             </p>
-            <p className="text-[11px] text-[#5C564E] truncate inline-flex items-center gap-1">
-              <ShieldCheck className="w-3.5 h-3.5 text-[#1B3B82] shrink-0" />
+            <p className="text-[11px] text-[#5A544C] truncate inline-flex items-center gap-1">
+              <ShieldCheck className="w-3.5 h-3.5 text-[#19338A] shrink-0" />
               <span>{currentAdmin.displayName || currentAdmin.name}</span>
               <span>·</span>
-              <span className="font-bold text-[#1B3B82]">
+              <span className="font-bold text-[#19338A]">
                 {getRoleDisplayLabel(currentNormalizedRole)}
               </span>
             </p>
@@ -929,7 +947,7 @@ export function AdminDashboard({
               onClick={onRefreshAdminData}
               disabled={isLoadingAdminData}
               title="Đồng bộ lại dữ liệu mới nhất từ Supabase"
-              className="min-h-[40px] px-3 py-2 rounded-xl border border-[#1B3B82]/25 bg-[#1B3B82]/8 hover:bg-[#1B3B82]/15 disabled:opacity-60 text-xs font-semibold text-[#1B3B82] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+              className="min-h-[38px] px-3 py-1.5 rounded-full border border-[#19338A]/28 bg-[#19338A]/8 hover:bg-[#19338A]/15 disabled:opacity-60 text-xs font-semibold text-[#19338A] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
             >
               <RefreshCw
                 className={`w-3.5 h-3.5 ${isLoadingAdminData ? 'animate-spin' : ''}`}
@@ -941,9 +959,9 @@ export function AdminDashboard({
           <button
             type="button"
             onClick={onExitToMap}
-            className="min-h-[40px] px-3.5 py-2 rounded-xl border border-[#DFCBB5] bg-[#FDF8F2] hover:bg-[#F3EAE0] text-xs font-semibold text-[#162442] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+            className="min-h-[38px] px-3.5 py-1.5 rounded-full border border-[#1E1C1A]/20 bg-white hover:bg-[#EAE1D3]/50 text-xs font-semibold text-[#1E1C1A] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
           >
-            <MapPin className="w-3.5 h-3.5 text-[#E86F2C]" />
+            <MapPin className="w-3.5 h-3.5 text-[#EA652B]" />
             <span className="hidden sm:inline">Về trang bản đồ</span>
             <span className="sm:hidden">Bản đồ</span>
           </button>
@@ -951,7 +969,7 @@ export function AdminDashboard({
           <button
             type="button"
             onClick={onLogout}
-            className="min-h-[40px] px-3.5 py-2 rounded-xl border border-[#B93818]/25 bg-[#B93818]/8 hover:bg-[#B93818]/15 text-xs font-semibold text-[#B93818] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+            className="min-h-[38px] px-3.5 py-1.5 rounded-full border border-[#AD2E24]/30 bg-[#AD2E24]/8 hover:bg-[#AD2E24]/15 text-xs font-semibold text-[#AD2E24] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
           >
             <LogOut className="w-3.5 h-3.5" />
             <span>Đăng xuất</span>
@@ -959,26 +977,26 @@ export function AdminDashboard({
         </div>
       </header>
 
-      {/* Mobile Tab Bar trượt ngang */}
+      {/* Mobile Tab Bar trượt ngang — 6 mục gọn gàng */}
       <nav
         aria-label="Điều hướng quản trị di động"
-        className="lg:hidden sticky top-16 z-20 bg-white border-b border-[#E6D5C3] px-3 py-2 overflow-x-auto no-scrollbar"
+        className="lg:hidden sticky top-16 z-20 bg-[#FAF6EF] border-b border-[#1E1C1A]/14 px-3 py-2 overflow-x-auto no-scrollbar"
       >
         <div className="flex items-center gap-1.5">
           {navItems.map(
-            ({ id, label, Icon, badge, badgeHighlight, featured }) => {
-              const active = activeTab === id;
+            ({ group, targetTab, label, Icon, badge, badgeHighlight, featured }) => {
+              const active = activePrimaryGroup === group;
               return (
                 <button
-                  key={id}
+                  key={group}
                   type="button"
-                  onClick={() => handleSelectAdminTab(id)}
-                  className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
+                  onClick={() => handleSelectAdminTab(targetTab)}
+                  className={`min-h-[38px] px-3.5 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors border ${
                     active
-                      ? 'bg-[#E86F2C] text-white shadow-xs'
+                      ? 'bg-[#19338A] text-[#F5EFE6] border-[#19338A]'
                       : featured
-                        ? 'bg-[#EEF2FA] text-[#1B3B82] border border-[#1B3B82]/25 hover:bg-[#E2EAF7]'
-                        : 'bg-[#FDF8F2] text-[#5C564E] hover:text-[#162442]'
+                        ? 'bg-[#19338A]/8 text-[#19338A] border-[#19338A]/25'
+                        : 'bg-white text-[#5A544C] border-[#1E1C1A]/16 hover:text-[#1E1C1A]'
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5" />
@@ -989,10 +1007,10 @@ export function AdminDashboard({
                         active
                           ? 'bg-white/25 text-white'
                           : badgeHighlight
-                            ? 'bg-[#E86F2C] text-white'
+                            ? 'bg-[#EA652B] text-white'
                             : featured
-                              ? 'bg-[#1B3B82] text-white'
-                              : 'bg-[#E6D5C3] text-[#5C564E]'
+                              ? 'bg-[#19338A] text-white'
+                              : 'bg-[#EAE1D3] text-[#5A544C]'
                       }`}
                     >
                       {badge}
@@ -1005,24 +1023,24 @@ export function AdminDashboard({
         </div>
       </nav>
 
-      {/* Thân trang: Sidebar trái (Desktop) + Nội dung */}
+      {/* Thân trang: Sidebar trái 6 mục (Desktop) + Nội dung */}
       <div className="flex-1 flex min-h-0">
-        <aside className="hidden lg:flex flex-col w-64 shrink-0 bg-white border-r border-[#E6D5C3] p-4 justify-between">
+        <aside className="hidden lg:flex flex-col w-64 shrink-0 bg-[#FAF6EF] border-r border-[#1E1C1A]/14 p-4 justify-between">
           <nav aria-label="Điều hướng quản trị" className="space-y-1.5">
             {navItems.map(
-              ({ id, label, Icon, badge, badgeHighlight, featured }) => {
-                const active = activeTab === id;
+              ({ group, targetTab, label, Icon, badge, badgeHighlight, featured }) => {
+                const active = activePrimaryGroup === group;
                 return (
                   <button
-                    key={id}
+                    key={group}
                     type="button"
-                    onClick={() => handleSelectAdminTab(id)}
+                    onClick={() => handleSelectAdminTab(targetTab)}
                     className={`w-full min-h-[44px] px-3.5 py-2.5 rounded-xl text-sm font-semibold flex items-center justify-between gap-2 transition-colors ${
                       active
-                        ? 'bg-[#E86F2C] text-white shadow-sm'
+                        ? 'bg-[#19338A] text-[#F5EFE6] shadow-xs'
                         : featured
-                          ? 'bg-[#EEF2FA]/85 text-[#1B3B82] border border-[#1B3B82]/20 hover:bg-[#E2EAF7]'
-                          : 'text-[#5C564E] hover:bg-[#FDF8F2] hover:text-[#162442]'
+                          ? 'bg-[#19338A]/8 text-[#19338A] border border-[#19338A]/20 hover:bg-[#19338A]/14'
+                          : 'text-[#5A544C] hover:bg-[#EAE1D3]/60 hover:text-[#1E1C1A]'
                     }`}
                   >
                     <span className="flex items-center gap-2.5 truncate">
@@ -1035,10 +1053,10 @@ export function AdminDashboard({
                           active
                             ? 'bg-white/25 text-white'
                             : badgeHighlight
-                              ? 'bg-[#E86F2C] text-white'
+                              ? 'bg-[#EA652B] text-white'
                               : featured
-                                ? 'bg-[#1B3B82] text-white'
-                                : 'bg-[#F3EAE0] text-[#5C564E]'
+                                ? 'bg-[#19338A] text-white'
+                                : 'bg-[#EAE1D3] text-[#5A544C]'
                         }`}
                       >
                         {badge}
@@ -1050,8 +1068,8 @@ export function AdminDashboard({
             )}
           </nav>
 
-          <div className="rounded-2xl bg-[#FDF8F2] border border-[#E6D5C3] p-3.5 text-xs text-[#5C564E] space-y-1">
-            <p className="font-bold text-[#1B3B82]">
+          <div className="rounded-xl bg-[#F5EFE6] border border-[#1E1C1A]/16 p-3.5 text-xs text-[#5A544C] space-y-1">
+            <p className="font-bold text-[#19338A]">
               {isSupabaseMode
                 ? 'Đồng bộ Supabase trực tuyến'
                 : 'Chế độ dữ liệu mẫu cục bộ'}
@@ -1067,6 +1085,114 @@ export function AdminDashboard({
         {/* Nội dung từng Tab */}
         <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 overflow-y-auto">
           <div className="max-w-6xl mx-auto space-y-6">
+            {/* Sub-tab bar cho nhóm Duyệt cộng đồng (Đề xuất / Báo cáo / Lưu bút) */}
+            {activePrimaryGroup === 'moderation' && (
+              <div
+                role="tablist"
+                aria-label="Phân mục duyệt cộng đồng"
+                className="flex flex-wrap items-center gap-2 pb-3 border-b border-[#1E1C1A]/14"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'pending'}
+                  onClick={() => handleSelectAdminTab('pending')}
+                  className={`min-h-[38px] px-4 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 border transition-colors ${
+                    activeTab === 'pending'
+                      ? 'bg-[#EA652B] text-white border-[#EA652B]'
+                      : 'bg-white text-[#5A544C] border-[#1E1C1A]/18 hover:border-[#19338A]'
+                  }`}
+                >
+                  <ClipboardCheck className="w-3.5 h-3.5" />
+                  <span>Đề xuất góc thợ</span>
+                  <span className="font-mono tabular-nums">
+                    ({pendingSuggestions.length})
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'reports'}
+                  onClick={() => handleSelectAdminTab('reports')}
+                  className={`min-h-[38px] px-4 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 border transition-colors ${
+                    activeTab === 'reports'
+                      ? 'bg-[#EA652B] text-white border-[#EA652B]'
+                      : 'bg-white text-[#5A544C] border-[#1E1C1A]/18 hover:border-[#19338A]'
+                  }`}
+                >
+                  <Flag className="w-3.5 h-3.5" />
+                  <span>Báo cáo tình trạng</span>
+                  <span className="font-mono tabular-nums">
+                    ({unresolvedReportsCount})
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'thanks'}
+                  onClick={() => handleSelectAdminTab('thanks')}
+                  className={`min-h-[38px] px-4 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 border transition-colors ${
+                    activeTab === 'thanks'
+                      ? 'bg-[#EA652B] text-white border-[#EA652B]'
+                      : 'bg-white text-[#5A544C] border-[#1E1C1A]/18 hover:border-[#19338A]'
+                  }`}
+                >
+                  <Heart className="w-3.5 h-3.5" />
+                  <span>Duyệt lưu bút</span>
+                  <span className="font-mono tabular-nums">
+                    ({pendingThanks.length})
+                  </span>
+                </button>
+              </div>
+            )}
+
+            {/* Sub-tab bar cho nhóm Tài khoản & Nhật ký */}
+            {activePrimaryGroup === 'team' && (
+              <div
+                role="tablist"
+                aria-label="Phân mục tài khoản và nhật ký"
+                className="flex flex-wrap items-center gap-2 pb-3 border-b border-[#1E1C1A]/14"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'accounts'}
+                  onClick={() => handleSelectAdminTab('accounts')}
+                  className={`min-h-[38px] px-4 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 border transition-colors ${
+                    activeTab === 'accounts'
+                      ? 'bg-[#19338A] text-white border-[#19338A]'
+                      : 'bg-white text-[#5A544C] border-[#1E1C1A]/18 hover:border-[#19338A]'
+                  }`}
+                >
+                  <Users className="w-3.5 h-3.5" />
+                  <span>Quản lý tài khoản</span>
+                  <span className="font-mono tabular-nums">
+                    ({adminAccounts.length})
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'audit'}
+                  onClick={() => handleSelectAdminTab('audit')}
+                  className={`min-h-[38px] px-4 py-1.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 border transition-colors ${
+                    activeTab === 'audit'
+                      ? 'bg-[#19338A] text-white border-[#19338A]'
+                      : 'bg-white text-[#5A544C] border-[#1E1C1A]/18 hover:border-[#19338A]'
+                  }`}
+                >
+                  <History className="w-3.5 h-3.5" />
+                  <span>Nhật ký hoạt động</span>
+                  <span className="font-mono tabular-nums">
+                    ({auditLogs.length})
+                  </span>
+                </button>
+              </div>
+            )}
+
             {/* Cảnh báo cấu hình thiếu biến môi trường Supabase */}
             {supabaseWarning && (
               <div className="rounded-2xl bg-[#FFF8E6] border border-[#E9A825]/60 px-4 py-3 flex items-start gap-2.5 text-xs text-[#8A5A00]">
@@ -1077,7 +1203,7 @@ export function AdminDashboard({
 
             {/* Trạng thái Loading nhẹ khi đang đồng bộ từ Supabase */}
             {isLoadingAdminData && (
-              <div className="rounded-2xl bg-white border border-[#E6D5C3] px-4 py-3 flex items-center gap-2.5 text-xs font-semibold text-[#1B3B82] shadow-xs">
+              <div className="rounded-2xl bg-white border border-[#1E1C1A]/14 px-4 py-3 flex items-center gap-2.5 text-xs font-semibold text-[#19338A]">
                 <Loader2 className="w-4 h-4 animate-spin shrink-0" />
                 <span>Đang tải dữ liệu mới nhất từ Supabase...</span>
               </div>
@@ -1087,7 +1213,7 @@ export function AdminDashboard({
             {dbError && (
               <div
                 role="alert"
-                className="rounded-2xl bg-[#B93818]/10 border border-[#B93818]/30 px-4 py-3.5 flex flex-wrap items-center justify-between gap-3 text-xs text-[#992C12]"
+                className="rounded-2xl bg-[#AD2E24]/10 border border-[#AD2E24]/30 px-4 py-3.5 flex flex-wrap items-center justify-between gap-3 text-xs text-[#AD2E24]"
               >
                 <div className="flex items-start gap-2.5">
                   <WifiOff className="w-4 h-4 shrink-0 mt-0.5" />
@@ -1097,7 +1223,7 @@ export function AdminDashboard({
                   <button
                     type="button"
                     onClick={onRefreshAdminData}
-                    className="min-h-[36px] px-3.5 py-1.5 rounded-xl bg-[#B93818] hover:bg-[#992C12] text-white font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
+                    className="min-h-[36px] px-3.5 py-1.5 rounded-full bg-[#AD2E24] hover:bg-[#8E231B] text-white font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
                   >
                     <RefreshCw className="w-3.5 h-3.5" />
                     <span>Thử lại</span>
@@ -1106,20 +1232,20 @@ export function AdminDashboard({
               </div>
             )}
 
-            {/* Nút nạp 6 dữ liệu mẫu khi bảng artisans trên Supabase đang trống */}
+            {/* Nút nạp dữ liệu mẫu khi bảng artisans trên Supabase đang trống */}
             {isSupabaseMode &&
               isDbArtisansEmpty &&
               !isLoadingAdminData &&
               onSeedInitialArtisans && (
-                <div className="rounded-2xl bg-[#1B3B82]/8 border border-[#1B3B82]/30 p-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="rounded-2xl bg-[#19338A]/8 border border-[#19338A]/30 p-4 flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-start gap-2.5">
-                    <Sparkles className="w-5 h-5 text-[#1B3B82] shrink-0 mt-0.5" />
+                    <Sparkles className="w-5 h-5 text-[#19338A] shrink-0 mt-0.5" />
                     <div className="text-xs sm:text-sm">
-                      <p className="font-bold text-[#162442]">
+                      <p className="font-bold text-[#1E1C1A]">
                         Bảng dữ liệu cô chú thợ trên Supabase đang trống
                       </p>
-                      <p className="text-[#5C564E]">
-                        Bạn có thể bấm 1 lần để đẩy sẵn 6 cô chú thợ mẫu tại các Phường trung tâm TP.HCM lên Database.
+                      <p className="text-[#5A544C]">
+                        Bạn có thể bấm 1 lần để đẩy sẵn dữ liệu mẫu tại TP.HCM lên Database.
                       </p>
                     </div>
                   </div>
@@ -1127,7 +1253,7 @@ export function AdminDashboard({
                     type="button"
                     disabled={isSeedingDb}
                     onClick={onSeedInitialArtisans}
-                    className="min-h-[42px] px-4 py-2 rounded-xl bg-[#E86F2C] hover:bg-[#D25C1B] disabled:opacity-60 text-white text-xs font-semibold shadow-sm inline-flex items-center gap-2 whitespace-nowrap transition-colors"
+                    className="min-h-[42px] px-4 py-2 rounded-full bg-[#EA652B] hover:bg-[#D4551F] disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center gap-2 whitespace-nowrap transition-colors"
                   >
                     {isSeedingDb ? (
                       <>
@@ -1137,7 +1263,7 @@ export function AdminDashboard({
                     ) : (
                       <>
                         <Database className="w-3.5 h-3.5" />
-                        <span>Nạp 6 dữ liệu mẫu vào Database</span>
+                        <span>Nạp dữ liệu mẫu vào Database</span>
                       </>
                     )}
                   </button>

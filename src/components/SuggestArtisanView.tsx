@@ -1,5 +1,7 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react';
 import {
+  Building2,
+  Bus,
   Camera,
   CheckCircle2,
   Clock,
@@ -9,9 +11,11 @@ import {
   PlusCircle,
   ShieldCheck,
   Sparkles,
+  Store,
   X,
 } from 'lucide-react';
 import { CRAFT_CATEGORIES } from '../data/artisans';
+import { getLegacyDistrictForUnit } from '../data/hcmcDistrictMapping';
 import {
   DEFAULT_HCMC_LOCATION,
   getLocationFallbackCoords,
@@ -23,6 +27,7 @@ import type {
   ParkingInfo,
   PaymentMethod,
   PendingSuggestion,
+  ShopScale,
 } from '../types/artisan';
 import { formatVietnamTimestamp } from '../utils/storage';
 import { LocationSelector } from './LocationSelector';
@@ -54,11 +59,13 @@ export function SuggestArtisanView({
   const [selectedCategories, setSelectedCategories] = useState<CraftCategory[]>(
     ['Sửa giày dép']
   );
+  const [shopScale, setShopScale] = useState<ShopScale>('via-he');
   const [district, setDistrict] = useState<District>(DEFAULT_HCMC_LOCATION);
   const [landmark, setLandmark] = useState('');
   const [hours, setHours] = useState('08:00 – 17:30 (T2–T7)');
   const [problemsText, setProblemsText] = useState('');
   const [minPrice, setMinPrice] = useState('Từ 15k');
+  const [busRoutes, setBusRoutes] = useState('');
   const [paymentMethod, setPaymentMethod] =
     useState<PaymentMethod>('Chỉ tiền mặt');
   const [parkingInfo, setParkingInfo] = useState<ParkingInfo>('Dễ đậu xe');
@@ -142,6 +149,9 @@ export function SuggestArtisanView({
       name: formattedName,
       categories: selectedCategories,
       district,
+      legacyDistrict: getLegacyDistrictForUnit(district),
+      shopScale,
+      busRoutes: busRoutes.trim() || undefined,
       coordinates: {
         lat: Number(
           (baseCoords.lat + (Math.random() - 0.5) * 0.002).toFixed(5)
@@ -181,6 +191,8 @@ export function SuggestArtisanView({
       setName('');
       setLandmark('');
       setProblemsText('');
+      setBusRoutes('');
+      setShopScale('via-he');
       setStory(
         isOwnerMode ? '[Đăng ký trực tiếp từ chính chủ/người thân] ' : ''
       );
@@ -195,13 +207,13 @@ export function SuggestArtisanView({
     <div
       className={
         embedded
-          ? 'bg-[#F7F2E8] p-4 sm:p-6 overflow-x-hidden'
-          : 'min-h-full bg-[#F7F2E8] py-8 px-4 sm:px-6 lg:py-12 pb-24 lg:pb-14 overflow-x-hidden'
+          ? 'bg-[#F5EFE6] p-4 sm:p-6 overflow-x-hidden'
+          : 'min-h-full bg-[#F5EFE6] py-8 px-4 sm:px-6 lg:py-12 pb-24 lg:pb-14 overflow-x-hidden'
       }
     >
       <div className="max-w-4xl mx-auto space-y-6">
-        <header className="space-y-2 pb-5 border-b border-dashed border-[#DFD3C2]">
-          <div className="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-wider text-[#D46534]">
+        <header className="space-y-2 pb-5 border-b border-dashed border-[#1E1C1A]/20">
+          <div className="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-[#AD2E24]">
             <Sparkles className="w-3.5 h-3.5" />
             <span>
               {isOwnerMode
@@ -210,22 +222,22 @@ export function SuggestArtisanView({
             </span>
           </div>
           <h1
-            className="font-display text-2xl sm:text-3xl font-extrabold text-[#25292E] tracking-tight"
+            className="font-editorial-display text-2xl sm:text-3xl font-bold text-[#1E1C1A] tracking-tight"
             style={{ textWrap: 'balance' }}
           >
             {isOwnerMode
               ? 'Đăng ký góc nghề lên bản đồ'
               : 'Gợi ý một góc thợ quen gần bạn'}
           </h1>
-          <p className="text-sm sm:text-base text-[#615D57] max-w-2xl leading-relaxed">
+          <p className="text-sm sm:text-base text-[#5A544C] max-w-2xl leading-relaxed">
             {isOwnerMode
               ? 'Dành cho cô chú thợ hoặc người thân muốn đưa góc sửa chữa lên bản đồ Góc Thợ Quanh Ta. Cam kết 0đ chi phí và luôn tôn trọng nguyện vọng ẩn chân dung.'
-              : 'Biết một cô chú sửa giày, may vá hay đánh khóa khéo tay trên đường đi học, đi làm? Gửi thông tin để đội ngũ xác minh, xin phép cô chú và đưa lên bản đồ nhé.'}
+              : 'Biết một cô chú sửa giày, may vá, đánh khóa hay sửa xe khéo tay trên đường đi học, đi làm? Gửi thông tin để đội ngũ xác minh, xin phép cô chú và đưa lên bản đồ nhé.'}
           </p>
         </header>
 
         {!currentUser && (
-          <div className="rounded-2xl bg-[#FDF0E9] border border-[#D46534]/25 px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs sm:text-sm text-[#7C3515]">
+          <div className="border border-[#EA652B]/40 bg-[#EA652B]/8 px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs sm:text-sm text-[#1E1C1A]">
             <p className="font-medium leading-relaxed">
               Đăng nhập nhanh trong 5 giây để gửi thông tin góc thợ mới và theo
               dõi trạng thái duyệt cộng đồng.
@@ -237,7 +249,7 @@ export function SuggestArtisanView({
                   'Đăng nhập nhanh trong 5 giây để gửi gợi ý cô chú thợ mới và theo dõi trạng thái duyệt nhé.'
                 )
               }
-              className="min-h-[40px] px-4 py-2 rounded-full bg-[#1B3B82] hover:bg-[#142D66] text-[#F7F2E8] text-xs font-bold whitespace-nowrap shrink-0 transition-colors"
+              className="min-h-[40px] px-4 py-2 rounded-full bg-[#19338A] hover:bg-[#132257] text-[#F5EFE6] text-xs font-bold whitespace-nowrap shrink-0 transition-colors"
             >
               Đăng nhập / Đăng ký
             </button>
@@ -245,21 +257,21 @@ export function SuggestArtisanView({
         )}
 
         {submittedSuggestion ? (
-          <div className="rounded-3xl bg-white border border-[#E8DFD1] p-6 sm:p-8 text-center space-y-4">
-            <div className="w-14 h-14 rounded-2xl bg-[#EDF3EE] text-[#4F6B54] border border-[#4F6B54]/20 mx-auto flex items-center justify-center">
-              <CheckCircle2 className="w-8 h-8" />
+          <div className="border border-[#1E1C1A]/18 bg-[#FAF6EF] p-6 sm:p-8 text-center space-y-4">
+            <div className="w-14 h-14 rounded-full bg-[#4F6B54]/12 text-[#3C5641] border border-[#4F6B54]/30 mx-auto flex items-center justify-center">
+              <CheckCircle2 className="w-7 h-7" />
             </div>
             <div className="space-y-1.5 max-w-md mx-auto">
-              <h2 className="font-display text-xl font-extrabold text-[#25292E]">
+              <h2 className="font-editorial-display text-xl font-bold text-[#1E1C1A]">
                 Đã gửi đề xuất thành công!
               </h2>
-              <p className="text-sm text-[#615D57] leading-relaxed">
+              <p className="text-sm text-[#5A544C] leading-relaxed">
                 Thông tin về{' '}
-                <strong className="text-[#25292E]">
+                <strong className="text-[#1E1C1A]">
                   {submittedSuggestion.name}
                 </strong>{' '}
                 đã được đưa vào danh sách{' '}
-                <span className="font-bold text-[#D46534]">Chờ duyệt</span>. Đội
+                <span className="font-bold text-[#EA652B]">Chờ duyệt</span>. Đội
                 ngũ cộng tác viên sẽ kiểm tra tọa độ, xin phép cô chú và sớm đưa
                 lên bản đồ!
               </p>
@@ -268,7 +280,7 @@ export function SuggestArtisanView({
               <button
                 type="button"
                 onClick={onBackToExplore}
-                className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#1B3B82] hover:bg-[#142D66] text-[#F7F2E8] text-sm font-bold inline-flex items-center gap-2 transition-colors"
+                className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#19338A] hover:bg-[#132257] text-[#F5EFE6] text-sm font-bold inline-flex items-center gap-2 transition-colors"
               >
                 <Compass className="w-4 h-4" />
                 <span>Quay lại bản đồ</span>
@@ -276,7 +288,7 @@ export function SuggestArtisanView({
               <button
                 type="button"
                 onClick={() => setSubmittedSuggestion(null)}
-                className="min-h-[44px] px-5 py-2.5 rounded-full border border-[#E8DFD1] bg-white hover:bg-[#F7F2E8] text-sm font-semibold text-[#25292E] transition-colors"
+                className="min-h-[44px] px-5 py-2.5 rounded-full border border-[#1E1C1A]/24 bg-transparent hover:border-[#1E1C1A] text-sm font-semibold text-[#1E1C1A] transition-colors"
               >
                 Gửi thêm góc thợ khác
               </button>
@@ -285,7 +297,7 @@ export function SuggestArtisanView({
         ) : (
           <form
             onSubmit={handleSubmit}
-            className="rounded-3xl bg-[#FAF6EE] border border-[#E2D6C5] p-5 sm:p-7 space-y-6"
+            className="border border-[#1E1C1A]/18 bg-[#FAF6EF] p-5 sm:p-7 space-y-6"
           >
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               {/* Cột trái */}
@@ -293,10 +305,10 @@ export function SuggestArtisanView({
                 <div>
                   <label
                     htmlFor="artisan-name"
-                    className="block text-sm font-bold text-[#25292E] mb-1.5"
+                    className="block text-sm font-bold text-[#1E1C1A] mb-1.5"
                   >
                     Tên hoặc cách gọi cô chú{' '}
-                    <span className="text-[#B93818]">*</span>
+                    <span className="text-[#AD2E24]">*</span>
                   </label>
                   <input
                     id="artisan-name"
@@ -307,29 +319,32 @@ export function SuggestArtisanView({
                       setName(e.target.value);
                       if (errorMsg) setErrorMsg('');
                     }}
-                    placeholder="VD: Chú Tám – Sửa Giày Dép, Cô Lan May Vá..."
-                    className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-[#E8DFD1] bg-[#F7F2E8] text-sm text-[#25292E] placeholder:text-[#8E877E] focus:bg-white focus:outline-none focus:border-[#1B3B82] focus:ring-2 focus:ring-[#1B3B82]/15"
+                    placeholder="VD: Chú Tám – Sửa Giày Dép, Chú Hùng Sửa Xe..."
+                    className="w-full min-h-[44px] px-3.5 py-2.5 border border-[#1E1C1A]/20 bg-[#F5EFE6] text-sm text-[#1E1C1A] placeholder:text-[#7A736A] focus:bg-white focus:outline-none focus:border-[#19338A]"
                   />
                 </div>
 
                 <div>
-                  <span className="block text-sm font-bold text-[#25292E] mb-2">
+                  <span className="block text-sm font-bold text-[#1E1C1A] mb-2">
                     Dịch vụ cô chú nhận sửa{' '}
-                    <span className="text-[#B93818]">*</span>
+                    <span className="text-[#AD2E24]">*</span>
                   </span>
                   <div className="flex flex-wrap gap-2">
                     {CRAFT_CATEGORIES.map((category) => {
                       const active = selectedCategories.includes(category);
+                      const isVehicle = category === 'Sửa xe';
                       return (
                         <button
                           key={category}
                           type="button"
                           onClick={() => toggleCategory(category)}
                           aria-pressed={active}
-                          className={`min-h-[38px] px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap border ${
+                          className={`min-h-[36px] px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors whitespace-nowrap border ${
                             active
-                              ? 'bg-[#1B3B82] text-[#F7F2E8] border-[#1B3B82]'
-                              : 'bg-[#F7F2E8] text-[#615D57] border-[#E8DFD1] hover:border-[#1B3B82]/50 hover:text-[#25292E]'
+                              ? isVehicle
+                                ? 'bg-[#C2410C] text-[#F5EFE6] border-[#C2410C]'
+                                : 'bg-[#19338A] text-[#F5EFE6] border-[#19338A]'
+                              : 'bg-[#F5EFE6] text-[#5A544C] border-[#1E1C1A]/20 hover:border-[#19338A] hover:text-[#1E1C1A]'
                           }`}
                         >
                           {category}
@@ -339,11 +354,46 @@ export function SuggestArtisanView({
                   </div>
                 </div>
 
+                {/* Quy mô góc thợ */}
+                <div>
+                  <span className="block text-sm font-bold text-[#1E1C1A] mb-2">
+                    Quy mô chỗ làm
+                  </span>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => setShopScale('via-he')}
+                      aria-pressed={shopScale === 'via-he'}
+                      className={`min-h-[42px] px-3 py-2 border text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
+                        shopScale === 'via-he'
+                          ? 'bg-[#19338A] text-[#F5EFE6] border-[#19338A]'
+                          : 'bg-[#F5EFE6] text-[#5A544C] border-[#1E1C1A]/20 hover:border-[#19338A]'
+                      }`}
+                    >
+                      <Store className="w-3.5 h-3.5" />
+                      <span>Góc thợ vỉa hè</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShopScale('tiem-lon')}
+                      aria-pressed={shopScale === 'tiem-lon'}
+                      className={`min-h-[42px] px-3 py-2 border text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
+                        shopScale === 'tiem-lon'
+                          ? 'bg-[#19338A] text-[#F5EFE6] border-[#19338A]'
+                          : 'bg-[#F5EFE6] text-[#5A544C] border-[#1E1C1A]/20 hover:border-[#19338A]'
+                      }`}
+                    >
+                      <Building2 className="w-3.5 h-3.5" />
+                      <span>Tiệm quy mô lớn</span>
+                    </button>
+                  </div>
+                </div>
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label
                       htmlFor="artisan-district"
-                      className="block text-sm font-bold text-[#25292E] mb-1.5"
+                      className="block text-sm font-bold text-[#1E1C1A] mb-1.5"
                     >
                       Phường / Xã / Đặc khu
                     </label>
@@ -359,7 +409,7 @@ export function SuggestArtisanView({
                   <div>
                     <label
                       htmlFor="artisan-price"
-                      className="block text-sm font-bold text-[#25292E] mb-1.5"
+                      className="block text-sm font-bold text-[#1E1C1A] mb-1.5"
                     >
                       Mức giá tham khảo
                     </label>
@@ -369,7 +419,7 @@ export function SuggestArtisanView({
                       value={minPrice}
                       onChange={(e) => setMinPrice(e.target.value)}
                       placeholder="VD: Từ 15k"
-                      className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-[#E8DFD1] bg-[#F7F2E8] font-mono text-sm text-[#25292E] placeholder:text-[#8E877E] focus:bg-white focus:outline-none focus:border-[#1B3B82]"
+                      className="w-full min-h-[44px] px-3.5 py-2.5 border border-[#1E1C1A]/20 bg-[#F5EFE6] font-mono text-sm text-[#1E1C1A] placeholder:text-[#7A736A] focus:bg-white focus:outline-none focus:border-[#19338A]"
                     />
                   </div>
                 </div>
@@ -378,7 +428,7 @@ export function SuggestArtisanView({
                   <div>
                     <label
                       htmlFor="artisan-payment"
-                      className="block text-sm font-bold text-[#25292E] mb-1.5"
+                      className="block text-sm font-bold text-[#1E1C1A] mb-1.5"
                     >
                       Hình thức thanh toán
                     </label>
@@ -388,7 +438,7 @@ export function SuggestArtisanView({
                       onChange={(e) =>
                         setPaymentMethod(e.target.value as PaymentMethod)
                       }
-                      className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-[#E8DFD1] bg-[#F7F2E8] text-sm text-[#25292E] focus:bg-white focus:outline-none focus:border-[#1B3B82]"
+                      className="w-full min-h-[44px] px-3.5 py-2.5 border border-[#1E1C1A]/20 bg-[#F5EFE6] text-sm text-[#1E1C1A] focus:bg-white focus:outline-none focus:border-[#19338A]"
                     >
                       <option value="Chỉ tiền mặt">Chỉ tiền mặt</option>
                       <option value="Có chuyển khoản">Có chuyển khoản</option>
@@ -398,7 +448,7 @@ export function SuggestArtisanView({
                   <div>
                     <label
                       htmlFor="artisan-parking"
-                      className="block text-sm font-bold text-[#25292E] mb-1.5"
+                      className="block text-sm font-bold text-[#1E1C1A] mb-1.5"
                     >
                       Chỗ đậu xe
                     </label>
@@ -408,7 +458,7 @@ export function SuggestArtisanView({
                       onChange={(e) =>
                         setParkingInfo(e.target.value as ParkingInfo)
                       }
-                      className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-[#E8DFD1] bg-[#F7F2E8] text-sm text-[#25292E] focus:bg-white focus:outline-none focus:border-[#1B3B82]"
+                      className="w-full min-h-[44px] px-3.5 py-2.5 border border-[#1E1C1A]/20 bg-[#F5EFE6] text-sm text-[#1E1C1A] focus:bg-white focus:outline-none focus:border-[#19338A]"
                     >
                       <option value="Dễ đậu xe">Dễ đậu xe</option>
                       <option value="Gửi xe gần đó">Gửi xe gần đó</option>
@@ -419,13 +469,13 @@ export function SuggestArtisanView({
                 <div>
                   <label
                     htmlFor="artisan-landmark"
-                    className="block text-sm font-bold text-[#25292E] mb-1.5"
+                    className="block text-sm font-bold text-[#1E1C1A] mb-1.5"
                   >
                     Mô tả góc đường &amp; mốc dễ nhận diện{' '}
-                    <span className="text-[#B93818]">*</span>
+                    <span className="text-[#AD2E24]">*</span>
                   </label>
                   <div className="relative">
-                    <MapPin className="w-4 h-4 text-[#D46534] absolute left-3.5 top-3.5" />
+                    <MapPin className="w-4 h-4 text-[#AD2E24] absolute left-3.5 top-3.5" />
                     <textarea
                       id="artisan-landmark"
                       rows={3}
@@ -436,7 +486,7 @@ export function SuggestArtisanView({
                         if (errorMsg) setErrorMsg('');
                       }}
                       placeholder="VD: Vỉa hè trước số 56 Phan Xích Long, ngồi dưới tán cây bàng cạnh tiệm trà sữa..."
-                      className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-[#E8DFD1] bg-[#F7F2E8] text-sm text-[#25292E] placeholder:text-[#8E877E] resize-none focus:bg-white focus:outline-none focus:border-[#1B3B82]"
+                      className="w-full pl-10 pr-3.5 py-2.5 border border-[#1E1C1A]/20 bg-[#F5EFE6] text-sm text-[#1E1C1A] placeholder:text-[#7A736A] resize-none focus:bg-white focus:outline-none focus:border-[#19338A]"
                     />
                   </div>
                 </div>
@@ -447,19 +497,39 @@ export function SuggestArtisanView({
                 <div>
                   <label
                     htmlFor="artisan-hours"
-                    className="block text-sm font-bold text-[#25292E] mb-1.5"
+                    className="block text-sm font-bold text-[#1E1C1A] mb-1.5"
                   >
                     Khung giờ hay gặp cô chú
                   </label>
                   <div className="relative">
-                    <Clock className="w-4 h-4 text-[#1B3B82] absolute left-3.5 top-3.5" />
+                    <Clock className="w-4 h-4 text-[#19338A] absolute left-3.5 top-3.5" />
                     <input
                       id="artisan-hours"
                       type="text"
                       value={hours}
                       onChange={(e) => setHours(e.target.value)}
                       placeholder="VD: 08:00 – 17:30 (T2–T7)"
-                      className="w-full min-h-[44px] pl-10 pr-3.5 py-2.5 rounded-xl border border-[#E8DFD1] bg-[#F7F2E8] font-mono text-sm text-[#25292E] placeholder:text-[#8E877E] focus:bg-white focus:outline-none focus:border-[#1B3B82]"
+                      className="w-full min-h-[44px] pl-10 pr-3.5 py-2.5 border border-[#1E1C1A]/20 bg-[#F5EFE6] font-mono text-sm text-[#1E1C1A] placeholder:text-[#7A736A] focus:bg-white focus:outline-none focus:border-[#19338A]"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="artisan-bus"
+                    className="block text-sm font-bold text-[#1E1C1A] mb-1.5"
+                  >
+                    Tuyến xe buýt đi qua gần đó (không bắt buộc)
+                  </label>
+                  <div className="relative">
+                    <Bus className="w-4 h-4 text-[#19338A] absolute left-3.5 top-3.5" />
+                    <input
+                      id="artisan-bus"
+                      type="text"
+                      value={busRoutes}
+                      onChange={(e) => setBusRoutes(e.target.value)}
+                      placeholder="VD: Tuyến 08, 14, 19 (dừng trạm Hàng Xanh)"
+                      className="w-full min-h-[44px] pl-10 pr-3.5 py-2.5 border border-[#1E1C1A]/20 bg-[#F5EFE6] text-sm text-[#1E1C1A] placeholder:text-[#7A736A] focus:bg-white focus:outline-none focus:border-[#19338A]"
                     />
                   </div>
                 </div>
@@ -467,7 +537,7 @@ export function SuggestArtisanView({
                 <div>
                   <label
                     htmlFor="artisan-problems"
-                    className="block text-sm font-bold text-[#25292E] mb-1.5"
+                    className="block text-sm font-bold text-[#1E1C1A] mb-1.5"
                   >
                     Các lỗi thường sửa (cách nhau bằng dấu phẩy)
                   </label>
@@ -476,15 +546,15 @@ export function SuggestArtisanView({
                     type="text"
                     value={problemsText}
                     onChange={(e) => setProblemsText(e.target.value)}
-                    placeholder="VD: bung đế giày, thay dây kéo, lên lai quần"
-                    className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-[#E8DFD1] bg-[#F7F2E8] text-sm text-[#25292E] placeholder:text-[#8E877E] focus:bg-white focus:outline-none focus:border-[#1B3B82]"
+                    placeholder="VD: vá vỏ xe, bung đế giày, thay dây kéo, lên lai quần"
+                    className="w-full min-h-[44px] px-3.5 py-2.5 border border-[#1E1C1A]/20 bg-[#F5EFE6] text-sm text-[#1E1C1A] placeholder:text-[#7A736A] focus:bg-white focus:outline-none focus:border-[#19338A]"
                   />
                 </div>
 
                 <div>
                   <label
                     htmlFor="artisan-story"
-                    className="block text-sm font-bold text-[#25292E] mb-1.5"
+                    className="block text-sm font-bold text-[#1E1C1A] mb-1.5"
                   >
                     Đôi nét về tay nghề cô chú (không bắt buộc)
                   </label>
@@ -494,15 +564,15 @@ export function SuggestArtisanView({
                     value={story}
                     onChange={(e) => setStory(e.target.value)}
                     placeholder="VD: Chú làm rất kỹ, đường chỉ chắc chắn và luôn báo giá trước..."
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#E8DFD1] bg-[#F7F2E8] text-sm text-[#25292E] placeholder:text-[#8E877E] resize-none focus:bg-white focus:outline-none focus:border-[#1B3B82]"
+                    className="w-full px-3.5 py-2.5 border border-[#1E1C1A]/20 bg-[#F5EFE6] text-sm text-[#1E1C1A] placeholder:text-[#7A736A] resize-none focus:bg-white focus:outline-none focus:border-[#19338A]"
                   />
                 </div>
 
-                <div className="rounded-xl bg-[#F7F2E8] border border-[#E8DFD1] px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
-                  <span className="text-[#615D57]">
+                <div className="border border-[#1E1C1A]/16 bg-[#F5EFE6] px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+                  <span className="text-[#5A544C]">
                     Người đóng góp (lưu lịch sử):
                   </span>
-                  <span className="font-semibold text-[#1B3B82] truncate">
+                  <span className="font-semibold text-[#19338A] truncate">
                     {currentUser
                       ? `${currentUser.displayName} (@${currentUser.username})`
                       : 'Cần đăng nhập trước khi gửi'}
@@ -510,32 +580,32 @@ export function SuggestArtisanView({
                 </div>
 
                 <div className="space-y-2">
-                  <span className="block text-sm font-bold text-[#25292E]">
+                  <span className="block text-sm font-bold text-[#1E1C1A]">
                     Ảnh góc đồ nghề (không bắt buộc)
                   </span>
 
                   {photoPreview ? (
-                    <div className="relative rounded-2xl overflow-hidden border border-[#E8DFD1] aspect-[16/9] bg-[#F7F2E8]">
+                    <div className="relative overflow-hidden border border-[#1E1C1A]/18 aspect-[16/9] bg-[#F5EFE6]">
                       <img
                         src={photoPreview}
                         alt="Ảnh xem trước góc làm việc"
-                        className="w-full h-full object-cover"
+                        className="w-full h-full object-cover editorial-film-photo"
                       />
                       <button
                         type="button"
                         onClick={() => setPhotoPreview(undefined)}
                         aria-label="Xóa ảnh đã chọn"
-                        className="absolute top-2.5 right-2.5 w-9 h-9 rounded-xl bg-[#25292E]/80 hover:bg-[#25292E] text-white flex items-center justify-center transition-colors"
+                        className="absolute top-2.5 right-2.5 w-9 h-9 bg-[#1E1C1A]/85 hover:bg-[#1E1C1A] text-white flex items-center justify-center transition-colors"
                       >
                         <X className="w-4 h-4" />
                       </button>
                     </div>
                   ) : (
-                    <label className="flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-[#DFD3C2] bg-[#F7F2E8] hover:border-[#1B3B82] hover:bg-[#EEF2FA]/50 px-4 py-4 cursor-pointer transition-colors">
-                      <span className="w-10 h-10 rounded-xl bg-white border border-[#E8DFD1] flex items-center justify-center text-[#D46534]">
+                    <label className="flex flex-col items-center justify-center gap-2 border border-dashed border-[#1E1C1A]/30 bg-[#F5EFE6] hover:border-[#19338A] px-4 py-4 cursor-pointer transition-colors">
+                      <span className="w-10 h-10 rounded-full bg-[#FAF6EF] border border-[#1E1C1A]/18 flex items-center justify-center text-[#EA652B]">
                         <Camera className="w-5 h-5" />
                       </span>
-                      <span className="text-xs font-semibold text-[#25292E]">
+                      <span className="text-xs font-semibold text-[#1E1C1A]">
                         Chọn ảnh từ thiết bị
                       </span>
                       <input
@@ -547,7 +617,7 @@ export function SuggestArtisanView({
                     </label>
                   )}
 
-                  <p className="text-xs text-[#4F6B54] flex items-start gap-1.5 leading-relaxed">
+                  <p className="text-xs text-[#3C5641] flex items-start gap-1.5 leading-relaxed">
                     <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5" />
                     <span>
                       Hãy xin phép cô chú trước khi chụp, hoặc chỉ chụp góc đồ
@@ -561,16 +631,16 @@ export function SuggestArtisanView({
             {errorMsg && (
               <div
                 role="alert"
-                className="rounded-xl bg-[#B93818]/10 border border-[#B93818]/25 px-4 py-3 text-xs font-semibold text-[#B93818]"
+                className="border border-[#AD2E24]/35 bg-[#AD2E24]/8 px-4 py-3 text-xs font-semibold text-[#AD2E24]"
               >
                 {errorMsg}
               </div>
             )}
 
-            <div className="pt-3 border-t border-dashed border-[#DFD3C2] flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-              <p className="text-xs text-[#615D57]">
+            <div className="pt-4 border-t border-dashed border-[#1E1C1A]/20 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+              <p className="text-xs text-[#5A544C]">
                 Đề xuất sẽ được chuyển về mục{' '}
-                <strong className="text-[#1B3B82]">Chờ duyệt</strong> để xác
+                <strong className="text-[#19338A]">Chờ duyệt</strong> để xác
                 minh tọa độ &amp; sự đồng thuận của cô chú trước khi hiển thị
                 công khai.
               </p>
@@ -578,7 +648,7 @@ export function SuggestArtisanView({
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="min-h-[46px] px-6 py-2.5 rounded-full bg-[#D46534] hover:bg-[#BC5326] disabled:opacity-60 text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap shrink-0"
+                className="min-h-[46px] px-6 py-2.5 rounded-full bg-[#EA652B] hover:bg-[#D4551F] disabled:opacity-60 text-[#F5EFE6] text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap shrink-0"
               >
                 {isSubmitting ? (
                   <>

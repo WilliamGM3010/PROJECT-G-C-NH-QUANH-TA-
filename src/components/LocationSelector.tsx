@@ -31,6 +31,8 @@ export interface LocationSelectorProps {
   artisans?: Artisan[];
   /** Callback chuyển sang mục Gợi ý góc thợ cho khu vực chưa có thợ */
   onSuggestArtisan?: () => void;
+  /** Giới hạn danh sách Phường/Xã theo Quận/Huyện đã chọn (nếu có) */
+  allowedUnits?: string[];
   /** Kiểu nút hiển thị: pill (Floating Map), inline (Thanh tìm kiếm Trang chủ), form (Form nhập liệu) */
   variant?: 'pill' | 'inline' | 'form';
   /** Căn lề menu thả xuống */
@@ -48,6 +50,7 @@ export function LocationSelector({
   onChange,
   artisans = [],
   onSuggestArtisan,
+  allowedUnits,
   variant = mode === 'input' ? 'form' : 'pill',
   align = 'left',
   id,
@@ -69,6 +72,11 @@ export function LocationSelector({
   const isFilterActive =
     mode === 'filter' && value !== '' && value !== ALL_LOCATIONS_VALUE;
 
+  const allowedSet = useMemo(
+    () => (allowedUnits && allowedUnits.length > 0 ? new Set(allowedUnits) : null),
+    [allowedUnits]
+  );
+
   // Tổng hợp các khu vực đang có góc thợ trên Supabase (mode="filter")
   const activeDistrictEntries = useMemo(() => {
     if (mode !== 'filter') return [];
@@ -76,6 +84,7 @@ export function LocationSelector({
     for (const artisan of artisans) {
       const loc = (artisan.district || '').trim();
       if (!loc) continue;
+      if (allowedSet && !allowedSet.has(loc)) continue;
       counts.set(loc, (counts.get(loc) ?? 0) + 1);
     }
     return Array.from(counts.entries())
@@ -84,7 +93,7 @@ export function LocationSelector({
         if (b.count !== a.count) return b.count - a.count;
         return a.name.localeCompare(b.name, 'vi');
       });
-  }, [artisans, mode]);
+  }, [artisans, mode, allowedSet]);
 
   const activeDistrictNameSet = useMemo(
     () => new Set(activeDistrictEntries.map((e) => e.name)),
@@ -102,24 +111,34 @@ export function LocationSelector({
 
   const filteredOtherUnits = useMemo(() => {
     if (mode !== 'filter') return [];
-    return HCMC_ADMINISTRATIVE_UNITS.filter(
+    const pool = allowedUnits && allowedUnits.length > 0 ? allowedUnits : HCMC_ADMINISTRATIVE_UNITS;
+    return pool.filter(
       (unit) =>
         !activeDistrictNameSet.has(unit) && matchesAdminUnitQuery(unit, query)
     );
-  }, [mode, activeDistrictNameSet, query]);
+  }, [mode, activeDistrictNameSet, query, allowedUnits]);
 
   // Lọc 3 nhóm hành chính (Phường / Xã / Đặc khu) cho mode="input"
   const filteredPhuong = useMemo(
-    () => HCMC_PHUONG.filter((u) => matchesAdminUnitQuery(u, query)),
-    [query]
+    () =>
+      HCMC_PHUONG.filter(
+        (u) => (!allowedSet || allowedSet.has(u)) && matchesAdminUnitQuery(u, query)
+      ),
+    [query, allowedSet]
   );
   const filteredXa = useMemo(
-    () => HCMC_XA.filter((u) => matchesAdminUnitQuery(u, query)),
-    [query]
+    () =>
+      HCMC_XA.filter(
+        (u) => (!allowedSet || allowedSet.has(u)) && matchesAdminUnitQuery(u, query)
+      ),
+    [query, allowedSet]
   );
   const filteredDacKhu = useMemo(
-    () => HCMC_DAC_KHU.filter((u) => matchesAdminUnitQuery(u, query)),
-    [query]
+    () =>
+      HCMC_DAC_KHU.filter(
+        (u) => (!allowedSet || allowedSet.has(u)) && matchesAdminUnitQuery(u, query)
+      ),
+    [query, allowedSet]
   );
 
   // Tính tọa độ dropdown neo theo nút bấm (dùng Portal để không bị cắt bởi overflow-x-auto hay modal)
@@ -216,7 +235,7 @@ export function LocationSelector({
       ? `h-9 rounded-full px-3.5 text-xs md:text-[13px] font-medium inline-flex items-center gap-1.5 transition-all shrink-0 max-w-[230px] ${
           isFilterActive
             ? 'bg-[#1B3B82] border border-[#1B3B82] text-white shadow-sm'
-            : 'bg-white/95 backdrop-blur-sm border border-[#25292E]/20 text-[#25292E] hover:border-[#25292E]/55 shadow-xs'
+            : 'bg-white border border-[#25292E]/20 text-[#25292E] hover:border-[#25292E]/55 shadow-xs'
         }`
       : variant === 'inline'
         ? `h-9 rounded-xl px-2.5 text-xs font-medium inline-flex items-center gap-1.5 transition-colors max-w-[185px] ${

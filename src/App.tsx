@@ -3,6 +3,8 @@ import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
+  BadgeCheck,
+  Building2,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -21,6 +23,7 @@ import {
   Search,
   ShieldAlert,
   ShieldCheck,
+  Store,
   Tag,
   WifiOff,
   X,
@@ -56,6 +59,7 @@ import type {
   KudosKey,
   PendingSuggestion,
   RouteInfo,
+  ShopScale,
   StatusReport,
   StoredAuthSession,
   ThankYouNote,
@@ -64,13 +68,18 @@ import type {
   UserLocation,
 } from './types/artisan';
 import {
+  artisanMatchesLegacyDistrict,
+  getUnitsForLegacyDistrict,
+  HCMC_LEGACY_DISTRICTS,
+} from './data/hcmcDistrictMapping';
+import {
   buildArtisanDeepLink,
   buildGoogleMapsDirectionsUrl,
   calculateDistanceKm,
   fetchStreetRoute,
   formatDistanceWithPrefix,
 } from './utils/geo';
-import { searchAndRankArtisans } from './utils/searchArtisans';
+import { searchArtisansWithFallback } from './utils/searchArtisans';
 import {
   canAccessAdminDashboard,
   formatVietnamDate,
@@ -131,8 +140,10 @@ import { ArtisanMap } from './components/ArtisanMap';
 import { AuthModal, DEFAULT_SOFT_AUTH_PROMPT } from './components/AuthModal';
 import { BackgroundMusicPlayer } from './components/BackgroundMusicPlayer';
 import { BadgeModal, evaluateUserBadges } from './components/BadgeModal';
+import { BusSuggestionBox } from './components/BusSuggestionBox';
 import { CommunityView } from './components/CommunityView';
 import { CraftsmanProfileView } from './components/CraftsmanProfileView';
+import { EditorialEmptyState } from './components/editorial/CraftDecor';
 import { HomeDiscoveryView } from './components/HomeDiscoveryView';
 import { LocationSelector } from './components/LocationSelector';
 import { QrDirectionsModal, StatusReportModal } from './components/Modals';
@@ -568,14 +579,35 @@ export default function App() {
 
   // Tìm kiếm & bộ lọc công khai
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<
     CraftCategory | 'Tất cả'
   >('Tất cả');
+  const [selectedLegacyDistrict, setSelectedLegacyDistrict] =
+    useState<string>('Tất cả');
   const [selectedDistrict, setSelectedDistrict] = useState<
     District | 'Tất cả khu vực'
   >('Tất cả khu vực');
+  const [selectedShopScale, setSelectedShopScale] = useState<
+    'all' | ShopScale
+  >('all');
   const [onlyWorking, setOnlyWorking] = useState(false);
   const [sortByNearest, setSortByNearest] = useState(false);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearchQuery(searchQuery);
+    }, 180);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery]);
+
+  const allowedDistrictUnits = useMemo(
+    () =>
+      selectedLegacyDistrict === 'Tất cả'
+        ? undefined
+        : getUnitsForLegacyDistrict(selectedLegacyDistrict),
+    [selectedLegacyDistrict]
+  );
 
   // Tương tác chọn & hover đồng bộ danh sách ↔ bản đồ
   const [selectedArtisanId, setSelectedArtisanId] = useState<string | null>(
@@ -1185,12 +1217,19 @@ export default function App() {
     [articles, readingArticleKey]
   );
 
-  // Lọc & sắp xếp danh sách người thợ công khai dùng chung thuật toán tìm kiếm thông minh Việt–Anh
-  const filteredArtisans = useMemo(() => {
+  // Lọc & sắp xếp danh sách người thợ công khai dùng thuật toán tìm kiếm thông minh Việt–Anh + fallback
+  const filteredArtisansResult = useMemo(() => {
     const preFiltered = publicArtisans.filter((artisan) => {
       if (
         selectedCategory !== 'Tất cả' &&
         !artisan.categories.includes(selectedCategory)
+      ) {
+        return false;
+      }
+
+      if (
+        selectedLegacyDistrict !== 'Tất cả' &&
+        !artisanMatchesLegacyDistrict(artisan, selectedLegacyDistrict)
       ) {
         return false;
       }
@@ -1202,6 +1241,13 @@ export default function App() {
         return false;
       }
 
+      if (
+        selectedShopScale !== 'all' &&
+        (artisan.shopScale ?? 'via-he') !== selectedShopScale
+      ) {
+        return false;
+      }
+
       if (onlyWorking && artisan.status !== 'working') {
         return false;
       }
@@ -1209,19 +1255,33 @@ export default function App() {
       return true;
     });
 
-    return searchAndRankArtisans(preFiltered, searchQuery, {
-      userCoords: userLocation?.coords ?? null,
-      sortByNearest,
-    }).map((item) => item.artisan);
+    const outcome = searchArtisansWithFallback(
+      preFiltered,
+      debouncedSearchQuery,
+      {
+        userCoords: userLocation?.coords ?? null,
+        sortByNearest,
+      }
+    );
+
+    return {
+      results: outcome.results.map((item) => item.artisan),
+      fallbackNotice: outcome.fallbackNotice,
+    };
   }, [
     publicArtisans,
-    searchQuery,
+    debouncedSearchQuery,
     selectedCategory,
+    selectedLegacyDistrict,
     selectedDistrict,
+    selectedShopScale,
     onlyWorking,
     userLocation,
     sortByNearest,
   ]);
+
+  const filteredArtisans = filteredArtisansResult.results;
+  const searchFallbackNotice = filteredArtisansResult.fallbackNotice;
 
   const selectedArtisan = useMemo(
     () => publicArtisans.find((a) => a.id === selectedArtisanId) ?? null,
@@ -1263,7 +1323,7 @@ export default function App() {
     [userLocation]
   );
 
-  // Tính và vẽ tuyến đường OSRM
+  // Tính và vẽ tuyến đường OSRM (hỗ trợ nhiều tuyến đường thay thế + chỉ dẫn chi tiết)
   const computeRouteToArtisan = useCallback(
     async (origin: UserLocation, artisan: Artisan, mode: TravelMode) => {
       routeAbortRef.current?.abort();
@@ -1287,11 +1347,29 @@ export default function App() {
         distanceMeters: result.distanceMeters,
         durationSeconds: result.durationSeconds,
         isFallback: result.isFallback,
+        steps: result.steps,
+        alternatives: result.alternatives,
+        selectedAlternativeIndex: 0,
       });
       setIsRouting(false);
     },
     []
   );
+
+  const handleSelectRouteAlternative = useCallback((index: number) => {
+    setRouteInfo((prev) => {
+      if (!prev?.alternatives || !prev.alternatives[index]) return prev;
+      const chosen = prev.alternatives[index];
+      return {
+        ...prev,
+        coordinates: chosen.coordinates,
+        distanceMeters: chosen.distanceMeters,
+        durationSeconds: chosen.durationSeconds,
+        steps: chosen.steps,
+        selectedAlternativeIndex: index,
+      };
+    });
+  }, []);
 
   const applyFallbackLocation = useCallback(
     (customToast?: string): UserLocation => {
@@ -1613,8 +1691,11 @@ export default function App() {
 
   const handleResetFilters = () => {
     setSearchQuery('');
+    setDebouncedSearchQuery('');
     setSelectedCategory('Tất cả');
+    setSelectedLegacyDistrict('Tất cả');
     setSelectedDistrict('Tất cả khu vực');
+    setSelectedShopScale('all');
     setOnlyWorking(false);
     setSortByNearest(false);
   };
@@ -1707,6 +1788,35 @@ export default function App() {
       void executeMarkRevived(artisan, currentUser);
     },
     [currentUser, openAuthModal, executeMarkRevived]
+  );
+
+  // Cộng đồng xác nhận thông tin góc thợ thực tế chính xác
+  const handleConfirmArtisanAccurate = useCallback(
+    async (artisan: Artisan) => {
+      const nextCount = (artisan.communityConfirmCount ?? 0) + 1;
+      setArtisans((prev) =>
+        prev.map((a) =>
+          a.id === artisan.id
+            ? { ...a, communityConfirmCount: nextCount }
+            : a
+        )
+      );
+
+      if (isSupabaseConfigured) {
+        try {
+          await updateArtisanFieldsDb(artisan.id, {
+            community_confirm_count: nextCount,
+          });
+        } catch {
+          // Bỏ qua nhẹ nhàng nếu DB chưa chạy migration cột community_confirm_count
+        }
+      }
+
+      showToast(
+        `Cảm ơn bạn! Đã ghi nhận lượt xác nhận thông tin thực tế cho ${artisan.name}.`
+      );
+    },
+    [showToast]
   );
 
   // Sổ lưu bút cảm ơn: người dùng gửi lời cảm ơn -> chờ duyệt + tích điểm Huy hiệu (Soft Auth Wall)
@@ -3313,7 +3423,9 @@ export default function App() {
   const hasActiveFilters =
     searchQuery.trim() !== '' ||
     selectedCategory !== 'Tất cả' ||
+    selectedLegacyDistrict !== 'Tất cả' ||
     selectedDistrict !== 'Tất cả khu vực' ||
+    selectedShopScale !== 'all' ||
     onlyWorking ||
     sortByNearest;
 
@@ -3346,8 +3458,8 @@ export default function App() {
         <div
           className={
             isMapPage
-              ? 'h-[100dvh] lg:h-screen flex flex-col bg-[#F7F2E8] text-[#25292E] overflow-hidden relative'
-              : 'min-h-screen flex flex-col bg-[#F7F2E8] text-[#25292E] relative'
+              ? 'h-[100dvh] lg:h-screen flex flex-col bg-[#F5EFE6] text-[#1E1C1A] overflow-hidden relative'
+              : 'min-h-screen flex flex-col bg-[#F5EFE6] text-[#1E1C1A] relative'
           }
         >
       <div className="craft-paper-grain" aria-hidden="true" />
@@ -3479,6 +3591,7 @@ export default function App() {
                 onLocateUser={() => locateUser({ autoFallback: false })}
                 onUseDemoLocation={handleUseDemoLocation}
                 onChangeTravelMode={handleChangeTravelMode}
+                onSelectRouteAlternative={handleSelectRouteAlternative}
                 onClearRoute={() => setRouteInfo(null)}
               />
             </div>
@@ -3487,23 +3600,23 @@ export default function App() {
                 1. THANH TÌM KIẾM & BỘ LỌC NỔI PHÍA TRÊN (TOP FLOATING BAR)
                ======================================================= */}
             <div className="absolute top-3 left-3 right-3 md:top-4 md:left-4 md:right-4 z-[1000] flex flex-col md:flex-row md:items-center gap-2.5 pointer-events-none">
-              {/* Ô tìm kiếm dạng viên thuốc */}
-              <div className="pointer-events-auto w-full md:w-[340px] lg:w-[360px] shrink-0 bg-white/98 backdrop-blur-md rounded-full shadow-md border border-[#E8DFD1] px-4 py-2 flex items-center gap-2.5 focus-within:border-[#1B3B82] focus-within:ring-2 focus-within:ring-[#1B3B82]/12 transition-all">
-                <Search className="w-4 h-4 text-[#615D57] shrink-0 pointer-events-none" />
+              {/* Ô tìm kiếm dạng viên thuốc — không dùng backdrop-blur đè lên Leaflet để mượt tối đa */}
+              <div className="pointer-events-auto w-full md:w-[340px] lg:w-[360px] shrink-0 bg-[#FAF6EF] rounded-full shadow-md border border-[#1E1C1A]/20 px-4 py-2 flex items-center gap-2.5 focus-within:border-[#19338A] focus-within:ring-2 focus-within:ring-[#19338A]/12 transition-colors">
+                <Search className="w-4 h-4 text-[#5C564F] shrink-0 pointer-events-none" />
                 <input
                   type="search"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Tìm lỗi cần sửa, tên đường, phường..."
+                  placeholder="Tìm lỗi cần sửa, sửa xe, tên đường..."
                   aria-label="Tìm lỗi cần sửa, tên đường hoặc phường xã"
-                  className="flex-1 min-w-0 h-7 bg-transparent text-sm text-[#25292E] placeholder:text-[#8E877E] focus:outline-none"
+                  className="flex-1 min-w-0 h-7 bg-transparent text-sm text-[#1E1C1A] placeholder:text-[#7D766D] focus:outline-none"
                 />
                 {searchQuery && (
                   <button
                     type="button"
                     onClick={() => setSearchQuery('')}
                     aria-label="Xóa từ khóa tìm kiếm"
-                    className="w-6 h-6 rounded-full text-[#8E877E] hover:text-[#25292E] hover:bg-[#F7F2E8] flex items-center justify-center shrink-0 transition-colors"
+                    className="w-6 h-6 rounded-full text-[#7D766D] hover:text-[#1E1C1A] hover:bg-[#EAE1D3] flex items-center justify-center shrink-0 transition-colors"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -3520,10 +3633,10 @@ export default function App() {
                   }
                   className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-colors ${
                     userLocation?.source === 'gps'
-                      ? 'bg-[#EDF3EE] text-[#4F6B54] border border-[#4F6B54]/30'
+                      ? 'bg-[#DC2626]/10 text-[#DC2626] border border-[#DC2626]/35'
                       : sortByNearest
-                        ? 'bg-[#FDF0E9] text-[#D46534] border border-[#D46534]/30'
-                        : 'text-[#615D57] hover:text-[#4F6B54] hover:bg-[#F7F2E8]'
+                        ? 'bg-[#EA652B]/12 text-[#EA652B] border border-[#EA652B]/35'
+                        : 'text-[#5C564F] hover:text-[#19338A] hover:bg-[#EAE1D3]'
                   }`}
                 >
                   {isLocating ? (
@@ -3540,15 +3653,17 @@ export default function App() {
                   const active = selectedCategory === category;
                   const activeTone: Record<CraftCategory, string> = {
                     'Sửa giày dép':
-                      'bg-[#D46534] border-[#D46534] text-white shadow-sm',
+                      'bg-[#EA652B] border-[#EA652B] text-white shadow-xs',
                     'May vá':
-                      'bg-[#DCE7F7] border-[#1B3B82]/35 text-[#1B3B82] shadow-sm',
+                      'bg-[#19338A] border-[#19338A] text-white shadow-xs',
                     'Sửa khóa':
-                      'bg-[#EFE4D2] border-[#8A673B]/35 text-[#4A3519] shadow-sm',
+                      'bg-[#AD2E24] border-[#AD2E24] text-white shadow-xs',
                     'Sửa đồng hồ':
-                      'bg-[#E5EFE7] border-[#4F6B54]/40 text-[#2E4A34] shadow-sm',
+                      'bg-[#4F6B54] border-[#4F6B54] text-white shadow-xs',
                     'Sửa balo/túi':
-                      'bg-[#F6E2D6] border-[#B93818]/35 text-[#8E2E14] shadow-sm',
+                      'bg-[#7C2D12] border-[#7C2D12] text-white shadow-xs',
+                    'Sửa xe':
+                      'bg-[#C2410C] border-[#C2410C] text-white shadow-xs',
                   };
                   return (
                     <button
@@ -3558,10 +3673,10 @@ export default function App() {
                       onClick={() =>
                         setSelectedCategory(active ? 'Tất cả' : category)
                       }
-                      className={`h-9 rounded-full px-3.5 text-xs md:text-sm font-medium transition-all shrink-0 inline-flex items-center gap-1.5 border ${
+                      className={`h-9 rounded-full px-3.5 text-xs md:text-sm font-medium transition-colors shrink-0 inline-flex items-center gap-1.5 border ${
                         active
                           ? activeTone[category]
-                          : 'bg-white/95 backdrop-blur-sm border-[#25292E]/25 text-[#25292E] hover:border-[#25292E]/60 shadow-xs'
+                          : 'bg-[#FAF6EF] border-[#1E1C1A]/20 text-[#1E1C1A] hover:border-[#1E1C1A]/60 shadow-xs'
                       }`}
                     >
                       <span className="whitespace-nowrap">{category}</span>
@@ -3570,17 +3685,61 @@ export default function App() {
                   );
                 })}
 
+                {/* Dropdown Quận / TP cũ (23 khu vực TP.HCM) */}
+                <label className="relative shrink-0 inline-flex items-center">
+                  <span className="sr-only">Lọc theo Quận hoặc TP cũ</span>
+                  <select
+                    value={selectedLegacyDistrict}
+                    onChange={(e) => {
+                      const nextLegacy = e.target.value;
+                      setSelectedLegacyDistrict(nextLegacy);
+                      setSelectedDistrict('Tất cả khu vực');
+                    }}
+                    aria-label="Lọc theo Quận / TP cũ"
+                    className={`h-9 rounded-full pl-3.5 pr-7 text-xs md:text-sm font-medium border shadow-xs appearance-none cursor-pointer focus:outline-none transition-colors ${
+                      selectedLegacyDistrict !== 'Tất cả'
+                        ? 'bg-[#19338A] border-[#19338A] text-white'
+                        : 'bg-[#FAF6EF] border-[#1E1C1A]/20 text-[#1E1C1A] hover:border-[#1E1C1A]/60'
+                    }`}
+                  >
+                    <option value="Tất cả" className="text-[#1E1C1A] bg-white">
+                      Quận / TP cũ
+                    </option>
+                    {HCMC_LEGACY_DISTRICTS.map((districtMeta) => (
+                      <option
+                        key={districtMeta.name}
+                        value={districtMeta.name}
+                        className="text-[#1E1C1A] bg-white"
+                      >
+                        {districtMeta.name}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 pointer-events-none absolute right-2.5 ${
+                      selectedLegacyDistrict !== 'Tất cả'
+                        ? 'text-white'
+                        : 'text-[#5C564F]'
+                    }`}
+                  />
+                </label>
+
                 {/* Combobox chọn Phường / Xã / Đặc khu (168 đơn vị TP.HCM) */}
                 <LocationSelector
                   mode="filter"
                   variant="pill"
                   value={selectedDistrict}
+                  allowedUnits={allowedDistrictUnits}
                   onChange={(nextVal) =>
                     setSelectedDistrict(nextVal as District | 'Tất cả khu vực')
                   }
                   artisans={publicArtisans}
                   onSuggestArtisan={() => handleNavigateTab('suggest')}
-                  placeholder="Khu vực"
+                  placeholder={
+                    selectedLegacyDistrict !== 'Tất cả'
+                      ? 'Phường / Xã thuộc quận'
+                      : 'Phường / Xã (168)'
+                  }
                 />
 
                 {/* Chip gạt Đang làm việc */}
@@ -3588,10 +3747,10 @@ export default function App() {
                   type="button"
                   aria-pressed={onlyWorking}
                   onClick={() => setOnlyWorking((prev) => !prev)}
-                  className={`h-9 rounded-full px-3.5 text-xs md:text-sm font-medium transition-all shrink-0 inline-flex items-center gap-1.5 border ${
+                  className={`h-9 rounded-full px-3.5 text-xs md:text-sm font-medium transition-colors shrink-0 inline-flex items-center gap-1.5 border ${
                     onlyWorking
-                      ? 'bg-[#4F6B54] border-[#4F6B54] text-white shadow-sm'
-                      : 'bg-white/95 backdrop-blur-sm border-[#25292E]/25 text-[#25292E] hover:border-[#25292E]/60 shadow-xs'
+                      ? 'bg-[#4F6B54] border-[#4F6B54] text-white shadow-xs'
+                      : 'bg-[#FAF6EF] border-[#1E1C1A]/20 text-[#1E1C1A] hover:border-[#1E1C1A]/60 shadow-xs'
                   }`}
                 >
                   <span
@@ -3608,9 +3767,9 @@ export default function App() {
                   type="button"
                   onClick={() => setMapPriceModalOpen(true)}
                   title="So sánh chi phí sửa chữa và mua mới"
-                  className="h-9 rounded-full px-4 bg-[#162442] hover:bg-[#1B3B82] text-white border border-[#162442] shadow-sm text-xs md:text-sm font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors md:ml-auto"
+                  className="h-9 rounded-full px-4 bg-[#19338A] hover:bg-[#132257] text-white border border-[#19338A] shadow-xs text-xs md:text-sm font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors md:ml-auto"
                 >
-                  <Tag className="w-3.5 h-3.5 text-[#F2A67E]" />
+                  <Tag className="w-3.5 h-3.5 text-[#EA652B]" />
                   <span className="whitespace-nowrap">So sánh giá</span>
                 </button>
               </div>
@@ -3620,15 +3779,15 @@ export default function App() {
             {(isLoadingPublicData || publicDbError) && (
               <div className="md:hidden absolute top-[116px] left-3 right-3 z-[990] pointer-events-none flex flex-col gap-2">
                 {isLoadingPublicData && (
-                  <div className="pointer-events-auto self-start inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/95 backdrop-blur-md border border-[#E8DFD1] shadow-sm text-xs font-semibold text-[#1B3B82]">
-                    <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0 text-[#D46534]" />
+                  <div className="pointer-events-auto self-start inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#FAF6EF] border border-[#1E1C1A]/20 shadow-sm text-xs font-semibold text-[#19338A]">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0 text-[#EA652B]" />
                     <span>Đang tải bản đồ...</span>
                   </div>
                 )}
                 {publicDbError && (
                   <div
                     role="alert"
-                    className="pointer-events-auto rounded-2xl bg-white/95 backdrop-blur-md border border-[#B93818]/35 shadow-md px-3 py-2.5 flex items-center justify-between gap-2 text-xs text-[#B93818]"
+                    className="pointer-events-auto rounded-2xl bg-[#FAF6EF] border border-[#AD2E24]/35 shadow-md px-3 py-2.5 flex items-center justify-between gap-2 text-xs text-[#AD2E24]"
                   >
                     <span className="inline-flex items-center gap-1.5 min-w-0">
                       <WifiOff className="w-4 h-4 shrink-0" />
@@ -3651,66 +3810,104 @@ export default function App() {
             {/* =======================================================
                 2. BẢNG KẾT QUẢ NỔI BÊN TRÁI (FLOATING RESULTS PANEL — DESKTOP)
                ======================================================= */}
-            <aside className="hidden md:flex flex-col absolute left-4 top-[76px] bottom-20 lg:bottom-4 w-[340px] lg:w-[360px] z-[999] bg-[#FAF6EE]/95 backdrop-blur-md rounded-3xl shadow-xl border border-[#E8DFD1] overflow-hidden">
+            <aside className="hidden md:flex flex-col absolute left-4 top-[76px] bottom-20 lg:bottom-4 w-[340px] lg:w-[360px] z-[999] bg-[#F5EFE6] rounded-2xl shadow-xl border border-[#1E1C1A]/20 overflow-hidden">
               {/* Header bảng kết quả */}
-              <div className="px-4 py-3.5 border-b border-[#E8DFD1] bg-white/75 flex items-center justify-between gap-2 shrink-0">
-                <div className="flex items-baseline gap-2 min-w-0">
-                  <h2 className="font-display text-base font-extrabold text-[#25292E] tracking-tight">
-                    Kết quả
-                  </h2>
-                  <span className="font-mono text-xs font-semibold text-[#615D57] tabular-nums whitespace-nowrap">
-                    {filteredArtisans.length} góc thợ
-                  </span>
-                </div>
+              <div className="px-4 py-3 border-b border-[#1E1C1A]/15 bg-[#FAF6EF] space-y-2.5 shrink-0">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-baseline gap-2 min-w-0">
+                    <h2 className="font-editorial-display text-lg font-bold text-[#1E1C1A] tracking-tight">
+                      Danh bạ
+                    </h2>
+                    <span className="font-mono text-xs font-semibold text-[#5C564F] tabular-nums whitespace-nowrap">
+                      {filteredArtisans.length} góc thợ
+                    </span>
+                  </div>
 
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={handleToggleSortByNearest}
-                    aria-pressed={sortByNearest}
-                    className={`h-7 px-2.5 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
-                      sortByNearest
-                        ? 'bg-[#FDF0E9] text-[#D46534] border border-[#D46534]/30'
-                        : 'bg-[#F7F2E8] text-[#615D57] hover:text-[#25292E] border border-[#E8DFD1]'
-                    }`}
-                  >
-                    <Navigation className="w-3 h-3" />
-                    <span>Gần nhất</span>
-                  </button>
-
-                  {hasActiveFilters && (
+                  <div className="flex items-center gap-1.5 shrink-0">
                     <button
                       type="button"
-                      onClick={handleResetFilters}
-                      title="Đặt lại bộ lọc"
-                      className="h-7 px-2 rounded-full text-[11px] font-semibold text-[#B93818] hover:bg-[#B93818]/10 transition-colors whitespace-nowrap"
+                      onClick={handleToggleSortByNearest}
+                      aria-pressed={sortByNearest}
+                      className={`h-7 px-2.5 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
+                        sortByNearest
+                          ? 'bg-[#EA652B]/12 text-[#EA652B] border border-[#EA652B]/35'
+                          : 'bg-[#F5EFE6] text-[#5C564F] hover:text-[#1E1C1A] border border-[#1E1C1A]/15'
+                      }`}
                     >
-                      Xóa lọc
+                      <Navigation className="w-3 h-3" />
+                      <span>Gần nhất</span>
                     </button>
-                  )}
+
+                    {hasActiveFilters && (
+                      <button
+                        type="button"
+                        onClick={handleResetFilters}
+                        title="Đặt lại bộ lọc"
+                        className="h-7 px-2 rounded-full text-[11px] font-semibold text-[#AD2E24] hover:bg-[#AD2E24]/10 transition-colors whitespace-nowrap"
+                      >
+                        Xóa lọc
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Bộ lọc quy mô góc thợ: Tất cả | Vỉa hè | Tiệm lớn */}
+                <div className="flex items-center gap-1.5">
+                  {(
+                    [
+                      { id: 'all', label: 'Mọi quy mô' },
+                      { id: 'via-he', label: 'Vỉa hè', icon: Store },
+                      { id: 'tiem-lon', label: 'Tiệm lớn', icon: Building2 },
+                    ] as const
+                  ).map((item) => {
+                    const active = selectedShopScale === item.id;
+                    const IconComp = 'icon' in item ? item.icon : null;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setSelectedShopScale(item.id)}
+                        className={`h-7 px-2.5 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 border transition-colors ${
+                          active
+                            ? 'bg-[#19338A] border-[#19338A] text-white'
+                            : 'bg-[#F5EFE6] border-[#1E1C1A]/15 text-[#5C564F] hover:text-[#1E1C1A]'
+                        }`}
+                      >
+                        {IconComp && <IconComp className="w-3 h-3" />}
+                        <span>{item.label}</span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
               {/* Danh sách thẻ người thợ cuộn dọc */}
               <div className="flex-1 overflow-y-auto thin-scrollbar p-3 space-y-2.5">
+                {searchFallbackNotice && (
+                  <div className="rounded-xl bg-[#EAE1D3] border border-[#1E1C1A]/15 px-3 py-2 text-[11px] text-[#3B3732] leading-relaxed">
+                    {searchFallbackNotice}
+                  </div>
+                )}
+
                 {isLoadingPublicData ? (
-                  <div className="rounded-2xl bg-white border border-[#E8DFD1] p-6 text-center space-y-2.5 mt-3">
-                    <Loader2 className="w-6 h-6 text-[#D46534] animate-spin mx-auto" />
-                    <p className="font-display text-sm font-bold text-[#25292E]">
+                  <div className="rounded-2xl bg-[#FAF6EF] border border-[#1E1C1A]/15 p-6 text-center space-y-2.5 mt-3">
+                    <Loader2 className="w-6 h-6 text-[#EA652B] animate-spin mx-auto" />
+                    <p className="font-display text-sm font-bold text-[#1E1C1A]">
                       Đang tải danh sách cô chú thợ...
                     </p>
-                    <p className="text-xs text-[#615D57]">
+                    <p className="text-xs text-[#5C564F]">
                       Đang đồng bộ dữ liệu trực tuyến từ cơ sở dữ liệu.
                     </p>
                   </div>
                 ) : publicDbError ? (
                   <div
                     role="alert"
-                    className="rounded-2xl bg-[#B93818]/8 border border-[#B93818]/25 p-5 text-center space-y-3 mt-3"
+                    className="rounded-2xl bg-[#AD2E24]/8 border border-[#AD2E24]/25 p-5 text-center space-y-3 mt-3"
                   >
-                    <WifiOff className="w-7 h-7 text-[#B93818] mx-auto" />
+                    <WifiOff className="w-7 h-7 text-[#AD2E24] mx-auto" />
                     <div className="space-y-1">
-                      <p className="font-display text-sm font-bold text-[#B93818]">
+                      <p className="font-display text-sm font-bold text-[#AD2E24]">
                         Không thể tải dữ liệu
                       </p>
                       <p className="text-xs text-[#7A2B1B] leading-relaxed">
@@ -3720,38 +3917,27 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => void loadPublicArtisans()}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#B93818] hover:bg-[#992C12] text-white text-xs font-bold transition-colors"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#AD2E24] hover:bg-[#8C221A] text-white text-xs font-bold transition-colors"
                     >
                       <RefreshCw className="w-3.5 h-3.5" />
                       <span>Thử tải lại</span>
                     </button>
                   </div>
                 ) : filteredArtisans.length === 0 ? (
-                  <div className="rounded-2xl bg-white border border-dashed border-[#DDD2C2] p-6 text-center space-y-3 mt-3">
-                    <MapPin className="w-8 h-8 text-[#D46534]/65 mx-auto" />
-                    <div className="space-y-1">
-                      <p className="font-display text-sm font-bold text-[#25292E]">
-                        {publicArtisans.length === 0 && isSupabaseConfigured
-                          ? 'Chưa có cô chú thợ nào trên bản đồ'
-                          : 'Chưa tìm thấy góc thợ phù hợp'}
-                      </p>
-                      <p className="text-xs text-[#615D57] leading-relaxed">
-                        {publicArtisans.length === 0 && isSupabaseConfigured
-                          ? 'Quản trị viên có thể vào mục Quản trị để nạp dữ liệu vào hệ thống.'
-                          : 'Thử xóa bớt bộ lọc hoặc gõ từ khóa tự nhiên như “may áo”, “hở keo giày”, “lên lai” nhé.'}
-                      </p>
-                    </div>
-                    {hasActiveFilters && (
-                      <button
-                        type="button"
-                        onClick={handleResetFilters}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#D46534] hover:bg-[#BC5326] text-white text-xs font-semibold transition-colors"
-                      >
-                        <RotateCcw className="w-3.5 h-3.5" />
-                        <span>Đặt lại bộ lọc</span>
-                      </button>
-                    )}
-                  </div>
+                  <EditorialEmptyState
+                    title={
+                      publicArtisans.length === 0 && isSupabaseConfigured
+                        ? 'Chưa có cô chú thợ nào trên bản đồ'
+                        : 'Chưa tìm thấy góc thợ phù hợp'
+                    }
+                    description={
+                      publicArtisans.length === 0 && isSupabaseConfigured
+                        ? 'Quản trị viên có thể vào mục Quản trị để nạp dữ liệu vào hệ thống.'
+                        : 'Thử bỏ bớt bộ lọc Quận/Phường hoặc tìm theo lỗi tự nhiên như “vá xe”, “hở keo giày”, “lên lai”.'
+                    }
+                    resetLabel={hasActiveFilters ? 'Đặt lại bộ lọc' : undefined}
+                    onReset={hasActiveFilters ? handleResetFilters : undefined}
+                  />
                 ) : (
                   filteredArtisans.map((artisan) => (
                     <ArtisanCard
@@ -3774,11 +3960,11 @@ export default function App() {
                 3. DESKTOP FLOATING QUICK-DETAIL CARD (ngay cạnh bảng kết quả)
                ======================================================= */}
             {selectedArtisan && (
-              <div className="hidden md:block absolute left-[372px] lg:left-[392px] bottom-20 lg:bottom-4 z-[998] w-[372px] max-w-[calc(100%-410px)]">
-                <div className="rounded-3xl bg-white/98 backdrop-blur-md border border-[#E8DFD1] shadow-2xl overflow-hidden">
-                  <div className="p-4 space-y-3.5">
+              <div className="hidden md:block absolute left-[372px] lg:left-[392px] bottom-20 lg:bottom-4 z-[998] w-[380px] max-w-[calc(100%-410px)]">
+                <div className="rounded-2xl bg-[#FAF6EF] border border-[#1E1C1A]/22 shadow-2xl overflow-hidden">
+                  <div className="p-4 space-y-3">
                     <div className="flex items-start gap-3.5">
-                      <div className="w-22 h-22 rounded-2xl overflow-hidden shrink-0 bg-[#F7F2E8] border border-[#E8DFD1]">
+                      <div className="w-22 h-22 rounded-xl overflow-hidden shrink-0 bg-[#EAE1D3] border border-[#1E1C1A]/15">
                         <ArtisanIllustration
                           variant={selectedArtisan.illustrationVariant}
                           customImageUrl={
@@ -3787,12 +3973,13 @@ export default function App() {
                               : selectedArtisan.customImageUrl
                           }
                           alt={selectedArtisan.name}
+                          className="editorial-film-photo"
                         />
                       </div>
 
                       <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex items-start justify-between gap-2">
-                          <h3 className="font-display text-base font-bold text-[#25292E] leading-snug line-clamp-2">
+                          <h3 className="font-editorial-display text-base font-bold text-[#1E1C1A] leading-snug line-clamp-2">
                             {selectedArtisan.name}
                           </h3>
                           <div className="flex items-center gap-1 shrink-0 -mr-1 -mt-1">
@@ -3808,8 +3995,8 @@ export default function App() {
                               }
                               className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors ${
                                 favoriteIdsSet.has(selectedArtisan.id)
-                                  ? 'text-[#B93818] bg-[#B93818]/10'
-                                  : 'text-[#8E8880] hover:text-[#B93818] hover:bg-[#F7F2E8]'
+                                  ? 'text-[#AD2E24] bg-[#AD2E24]/10'
+                                  : 'text-[#7D766D] hover:text-[#AD2E24] hover:bg-[#EAE1D3]'
                               }`}
                             >
                               <Heart
@@ -3824,11 +4011,33 @@ export default function App() {
                               type="button"
                               onClick={handleCloseSelectedArtisan}
                               aria-label="Đóng thẻ xem nhanh"
-                              className="w-8 h-8 rounded-lg text-[#8E8880] hover:text-[#25292E] hover:bg-[#F7F2E8] flex items-center justify-center transition-colors"
+                              className="w-8 h-8 rounded-lg text-[#7D766D] hover:text-[#1E1C1A] hover:bg-[#EAE1D3] flex items-center justify-center transition-colors"
                             >
                               <X className="w-4 h-4" />
                             </button>
                           </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border border-[#1E1C1A]/15 bg-[#F5EFE6] text-[#3B3732]">
+                            {selectedArtisan.shopScale === 'tiem-lon' ? (
+                              <>
+                                <Building2 className="w-2.5 h-2.5 text-[#19338A]" />
+                                <span>Tiệm lớn</span>
+                              </>
+                            ) : (
+                              <>
+                                <Store className="w-2.5 h-2.5 text-[#EA652B]" />
+                                <span>Vỉa hè</span>
+                              </>
+                            )}
+                          </span>
+                          {selectedArtisan.isVerified && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#4F6B54]/12 text-[#2E4A34] border border-[#4F6B54]/30">
+                              <BadgeCheck className="w-2.5 h-2.5" />
+                              <span>Đã xác thực</span>
+                            </span>
+                          )}
                         </div>
 
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
@@ -3839,29 +4048,29 @@ export default function App() {
                               {miniCardStatus.label}
                             </span>
                           )}
-                          <span className="text-[#DDD2C2]">·</span>
-                          <span className="text-[#615D57] font-medium">
+                          <span className="text-[#1E1C1A]/25">·</span>
+                          <span className="text-[#5C564F] font-medium">
                             {selectedArtisan.district}
                           </span>
                           {typeof miniCardDistance === 'number' && (
                             <>
-                              <span className="text-[#DDD2C2]">·</span>
-                              <span className="font-mono font-semibold text-[#1B3B82] tabular-nums">
+                              <span className="text-[#1E1C1A]/25">·</span>
+                              <span className="font-mono font-semibold text-[#19338A] tabular-nums">
                                 {formatDistanceWithPrefix(miniCardDistance)}
                               </span>
                             </>
                           )}
                         </div>
 
-                        <p className="text-xs text-[#615D57] line-clamp-1 flex items-center gap-1">
-                          <MapPin className="w-3.5 h-3.5 text-[#D46534] shrink-0" />
+                        <p className="text-xs text-[#5C564F] line-clamp-1 flex items-center gap-1">
+                          <MapPin className="w-3.5 h-3.5 text-[#EA652B] shrink-0" />
                           <span className="truncate">
                             {selectedArtisan.addressLandmark}
                           </span>
                         </p>
 
-                        <p className="text-[11px] text-[#615D57] flex items-center gap-1.5">
-                          <Clock className="w-3 h-3 text-[#8E8880] shrink-0" />
+                        <p className="text-[11px] text-[#5C564F] flex items-center gap-1.5">
+                          <Clock className="w-3 h-3 text-[#7D766D] shrink-0" />
                           <span className="truncate">
                             {selectedArtisan.hours}
                           </span>
@@ -3871,22 +4080,29 @@ export default function App() {
 
                     {/* Tóm tắt giá 2 dịch vụ tiêu biểu */}
                     {selectedArtisan.prices.length > 0 && (
-                      <div className="rounded-2xl bg-[#F7F2E8]/80 border border-dashed border-[#DDD2C2] px-3 py-2 space-y-1">
+                      <div className="rounded-xl bg-[#F5EFE6] border border-dashed border-[#1E1C1A]/20 px-3 py-2 space-y-1">
                         {selectedArtisan.prices.slice(0, 2).map((item) => (
                           <div
                             key={item.service}
                             className="flex items-center justify-between gap-2 text-xs"
                           >
-                            <span className="text-[#615D57] truncate">
+                            <span className="text-[#5C564F] truncate">
                               {item.service}
                             </span>
-                            <span className="font-mono font-semibold text-[#D46534] tabular-nums shrink-0">
+                            <span className="font-mono font-semibold text-[#AD2E24] tabular-nums shrink-0">
                               {item.priceRange}
                             </span>
                           </div>
                         ))}
                       </div>
                     )}
+
+                    {/* Gợi ý xe buýt cho sinh viên */}
+                    <BusSuggestionBox
+                      artisan={selectedArtisan}
+                      userOrigin={userLocation?.coords}
+                      compact
+                    />
 
                     {/* Các nút hành động trực tiếp */}
                     <div className="flex items-center gap-2">
@@ -3898,7 +4114,7 @@ export default function App() {
                         )}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="flex-1 h-10 px-3 rounded-xl bg-[#D46534] hover:bg-[#BC5326] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+                        className="flex-1 h-10 px-3 rounded-xl bg-[#EA652B] hover:bg-[#C2410C] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
                       >
                         <span>Chỉ đường</span>
                         <ExternalLink className="w-3.5 h-3.5" />
@@ -3907,7 +4123,7 @@ export default function App() {
                       {selectedArtisan.phone ? (
                         <a
                           href={`tel:${selectedArtisan.phone.replace(/\s+/g, '')}`}
-                          className="h-10 px-3 rounded-xl bg-[#EDF3EE] hover:bg-[#DFEBDF] border border-[#4F6B54]/25 text-[#4F6B54] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+                          className="h-10 px-3 rounded-xl bg-[#EDF3EE] hover:bg-[#DFEBDF] border border-[#4F6B54]/25 text-[#2E4A34] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
                         >
                           <Phone className="w-3.5 h-3.5" />
                           <span>Gọi điện</span>
@@ -3918,7 +4134,7 @@ export default function App() {
                           onClick={() =>
                             handleDrawRouteFromDetail(selectedArtisan)
                           }
-                          className="h-10 px-3 rounded-xl bg-[#EEF2FA] hover:bg-[#E1E9F8] border border-[#1B3B82]/20 text-[#1B3B82] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+                          className="h-10 px-3 rounded-xl bg-[#EEF2FA] hover:bg-[#E1E9F8] border border-[#19338A]/25 text-[#19338A] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
                         >
                           <Navigation className="w-3.5 h-3.5" />
                           <span>Vẽ đường</span>
@@ -3929,7 +4145,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => handleOpenArtisanProfile(selectedArtisan)}
-                      className="w-full h-10 px-4 rounded-xl bg-[#25292E] hover:bg-[#1B3B82] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+                      className="w-full h-10 px-4 rounded-xl bg-[#19338A] hover:bg-[#132257] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
                     >
                       <span>Xem hồ sơ & câu chuyện</span>
                       <ArrowRight className="w-3.5 h-3.5" />
@@ -3944,10 +4160,10 @@ export default function App() {
                ======================================================= */}
             <div className="md:hidden fixed left-0 right-0 bottom-16 z-[999] px-2.5 pb-2 pointer-events-none">
               {selectedArtisan ? (
-                <div className="pointer-events-auto rounded-3xl bg-white border border-[#E8DFD1] shadow-2xl p-3.5 space-y-3">
-                  <div className="w-10 h-1 rounded-full bg-[#DDD2C2] mx-auto" />
+                <div className="pointer-events-auto rounded-2xl bg-[#FAF6EF] border border-[#1E1C1A]/20 shadow-2xl p-3.5 space-y-3">
+                  <div className="w-10 h-1 rounded-full bg-[#1E1C1A]/20 mx-auto" />
                   <div className="flex items-start gap-3">
-                    <div className="w-20 h-20 rounded-2xl overflow-hidden shrink-0 bg-[#F7F2E8] border border-[#E8DFD1]">
+                    <div className="w-20 h-20 rounded-xl overflow-hidden shrink-0 bg-[#EAE1D3] border border-[#1E1C1A]/15">
                       <ArtisanIllustration
                         variant={selectedArtisan.illustrationVariant}
                         customImageUrl={
@@ -3956,12 +4172,13 @@ export default function App() {
                             : selectedArtisan.customImageUrl
                         }
                         alt={selectedArtisan.name}
+                        className="editorial-film-photo"
                       />
                     </div>
 
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex items-start justify-between gap-2">
-                        <h3 className="font-display text-sm font-bold text-[#25292E] leading-snug line-clamp-2">
+                        <h3 className="font-editorial-display text-sm font-bold text-[#1E1C1A] leading-snug line-clamp-2">
                           {selectedArtisan.name}
                         </h3>
                         <div className="flex items-center gap-0.5 shrink-0 -mr-1 -mt-1">
@@ -3977,8 +4194,8 @@ export default function App() {
                             }
                             className={`w-8 h-8 rounded-lg flex items-center justify-center ${
                               favoriteIdsSet.has(selectedArtisan.id)
-                                ? 'text-[#B93818]'
-                                : 'text-[#8E8880]'
+                                ? 'text-[#AD2E24]'
+                                : 'text-[#7D766D]'
                             }`}
                           >
                             <Heart
@@ -3993,7 +4210,7 @@ export default function App() {
                             type="button"
                             onClick={handleCloseSelectedArtisan}
                             aria-label="Đóng thẻ xem nhanh"
-                            className="w-8 h-8 rounded-lg text-[#8E8880] hover:text-[#25292E] flex items-center justify-center shrink-0"
+                            className="w-8 h-8 rounded-lg text-[#7D766D] hover:text-[#1E1C1A] flex items-center justify-center shrink-0"
                           >
                             <X className="w-4 h-4" />
                           </button>
@@ -4008,14 +4225,14 @@ export default function App() {
                             {miniCardStatus.label}
                           </span>
                         )}
-                        <span className="text-[#DDD2C2]">·</span>
-                        <span className="font-mono font-semibold text-[#D46534] tabular-nums">
+                        <span className="text-[#1E1C1A]/25">·</span>
+                        <span className="font-mono font-semibold text-[#AD2E24] tabular-nums">
                           {selectedArtisan.minPriceLabel}
                         </span>
                         {typeof miniCardDistance === 'number' && (
                           <>
-                            <span className="text-[#DDD2C2]">·</span>
-                            <span className="font-mono inline-flex items-center gap-0.5 text-[#1B3B82] font-semibold tabular-nums">
+                            <span className="text-[#1E1C1A]/25">·</span>
+                            <span className="font-mono inline-flex items-center gap-0.5 text-[#19338A] font-semibold tabular-nums">
                               <Navigation className="w-3 h-3" />
                               {formatDistanceWithPrefix(miniCardDistance)}
                             </span>
@@ -4023,12 +4240,18 @@ export default function App() {
                         )}
                       </div>
 
-                      <p className="text-[11px] text-[#615D57] line-clamp-1">
+                      <p className="text-[11px] text-[#5C564F] line-clamp-1">
                         {selectedArtisan.district} ·{' '}
                         {selectedArtisan.addressLandmark}
                       </p>
                     </div>
                   </div>
+
+                  <BusSuggestionBox
+                    artisan={selectedArtisan}
+                    userOrigin={userLocation?.coords}
+                    compact
+                  />
 
                   <div className="flex items-center gap-2">
                     <a
@@ -4039,7 +4262,7 @@ export default function App() {
                       )}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="flex-1 min-h-[42px] px-3 py-2 rounded-xl bg-[#D46534] text-white text-xs font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap"
+                      className="flex-1 min-h-[42px] px-3 py-2 rounded-xl bg-[#EA652B] text-white text-xs font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap"
                     >
                       <span>Chỉ đường</span>
                       <ExternalLink className="w-3.5 h-3.5" />
@@ -4048,7 +4271,7 @@ export default function App() {
                     {selectedArtisan.phone ? (
                       <a
                         href={`tel:${selectedArtisan.phone.replace(/\s+/g, '')}`}
-                        className="min-h-[42px] px-3 py-2 rounded-xl bg-[#EDF3EE] border border-[#4F6B54]/25 text-[#4F6B54] text-xs font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap"
+                        className="min-h-[42px] px-3 py-2 rounded-xl bg-[#EDF3EE] border border-[#4F6B54]/25 text-[#2E4A34] text-xs font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap"
                       >
                         <Phone className="w-3.5 h-3.5" />
                         <span>Gọi</span>
@@ -4059,7 +4282,7 @@ export default function App() {
                         onClick={() =>
                           handleDrawRouteFromDetail(selectedArtisan)
                         }
-                        className="min-h-[42px] px-3 py-2 rounded-xl bg-[#EEF2FA] border border-[#1B3B82]/20 text-[#1B3B82] text-xs font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap"
+                        className="min-h-[42px] px-3 py-2 rounded-xl bg-[#EEF2FA] border border-[#19338A]/25 text-[#19338A] text-xs font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap"
                       >
                         <Navigation className="w-3.5 h-3.5" />
                         <span>Vẽ đường</span>
@@ -4069,7 +4292,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => handleOpenArtisanProfile(selectedArtisan)}
-                      className="flex-1 min-h-[42px] px-3 py-2 rounded-xl bg-[#25292E] text-white text-xs font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap"
+                      className="flex-1 min-h-[42px] px-3 py-2 rounded-xl bg-[#19338A] text-white text-xs font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap"
                     >
                       <span>Xem hồ sơ</span>
                       <ArrowRight className="w-3.5 h-3.5" />
@@ -4078,23 +4301,23 @@ export default function App() {
                 </div>
               ) : (
                 <div
-                  className={`pointer-events-auto rounded-3xl bg-white border border-[#E8DFD1] shadow-2xl overflow-hidden transition-all duration-300 flex flex-col ${
+                  className={`pointer-events-auto rounded-2xl bg-[#FAF6EF] border border-[#1E1C1A]/20 shadow-2xl overflow-hidden transition-all duration-300 flex flex-col ${
                     mapBottomSheetExpanded ? 'h-[62dvh]' : 'h-auto'
                   }`}
                 >
                   <button
                     type="button"
                     onClick={() => setMapBottomSheetExpanded((v) => !v)}
-                    className="w-full px-4 py-3 flex flex-col items-center gap-1.5 bg-white shrink-0"
+                    className="w-full px-4 py-3 flex flex-col items-center gap-1.5 bg-[#FAF6EF] shrink-0"
                   >
-                    <span className="w-10 h-1 rounded-full bg-[#DDD2C2]" />
+                    <span className="w-10 h-1 rounded-full bg-[#1E1C1A]/20" />
                     <div className="w-full flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-[#25292E]">
+                      <span className="text-xs font-bold text-[#1E1C1A]">
                         {mapBottomSheetExpanded
-                          ? `Kết quả · ${filteredArtisans.length} góc thợ`
+                          ? `Danh bạ · ${filteredArtisans.length} góc thợ`
                           : `Xem ${filteredArtisans.length} góc thợ quanh đây`}
                       </span>
-                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#D46534]">
+                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#AD2E24]">
                         {mapBottomSheetExpanded ? (
                           <>
                             <span>Thu gọn</span>
@@ -4111,16 +4334,22 @@ export default function App() {
                   </button>
 
                   {mapBottomSheetExpanded && (
-                    <div className="flex-1 overflow-y-auto thin-scrollbar bg-[#FAF6EE] border-t border-[#E8DFD1] p-3 space-y-2.5">
+                    <div className="flex-1 overflow-y-auto thin-scrollbar bg-[#F5EFE6] border-t border-[#1E1C1A]/15 p-3 space-y-2.5">
+                      {searchFallbackNotice && (
+                        <div className="rounded-xl bg-[#EAE1D3] border border-[#1E1C1A]/15 px-3 py-2 text-[11px] text-[#3B3732] leading-relaxed">
+                          {searchFallbackNotice}
+                        </div>
+                      )}
+
                       {hasActiveFilters && (
                         <div className="flex items-center justify-between px-1">
-                          <span className="text-[11px] font-medium text-[#615D57]">
+                          <span className="text-[11px] font-medium text-[#5C564F]">
                             Đang bật bộ lọc
                           </span>
                           <button
                             type="button"
                             onClick={handleResetFilters}
-                            className="text-xs font-semibold text-[#D46534]"
+                            className="text-xs font-semibold text-[#AD2E24]"
                           >
                             Đặt lại bộ lọc
                           </button>
@@ -4128,20 +4357,16 @@ export default function App() {
                       )}
 
                       {filteredArtisans.length === 0 ? (
-                        <div className="rounded-2xl bg-white border border-dashed border-[#DDD2C2] p-5 text-center space-y-2">
-                          <p className="text-xs font-bold text-[#25292E]">
-                            Chưa tìm thấy góc thợ phù hợp
-                          </p>
-                          {hasActiveFilters && (
-                            <button
-                              type="button"
-                              onClick={handleResetFilters}
-                              className="px-4 py-2 rounded-xl bg-[#D46534] text-white text-xs font-semibold"
-                            >
-                              Đặt lại bộ lọc
-                            </button>
-                          )}
-                        </div>
+                        <EditorialEmptyState
+                          title="Chưa tìm thấy góc thợ phù hợp"
+                          description="Thử xóa bớt bộ lọc Quận/Phường hoặc tìm từ khóa khác."
+                          resetLabel={
+                            hasActiveFilters ? 'Đặt lại bộ lọc' : undefined
+                          }
+                          onReset={
+                            hasActiveFilters ? handleResetFilters : undefined
+                          }
+                        />
                       ) : (
                         filteredArtisans.map((artisan) => (
                           <ArtisanCard
@@ -4198,6 +4423,9 @@ export default function App() {
                 onOpenStatusReport={handleRequestStatusReport}
                 onToggleKudos={handleToggleKudos}
                 onAddPraise={handleAddPraise}
+                onConfirmAccurate={(artisan) =>
+                  void handleConfirmArtisanAccurate(artisan)
+                }
               />
             ) : isLoadingPublicData ? (
               <div className="max-w-xl mx-auto px-4 py-24 text-center space-y-3">

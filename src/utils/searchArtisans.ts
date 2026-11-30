@@ -1,4 +1,10 @@
 import type { Artisan, Coordinates, CraftCategory } from '../types/artisan';
+import {
+  artisanMatchesLegacyDistrict,
+  detectLocationIntentInQuery,
+  getLegacyDistrictForUnit,
+  type DetectedLocationIntent,
+} from '../data/hcmcDistrictMapping';
 import { calculateDistanceKm } from './geo';
 
 export type CraftGroupId =
@@ -7,6 +13,7 @@ export type CraftGroupId =
   | 'bag'
   | 'lock'
   | 'watch'
+  | 'vehicle'
   | 'other';
 
 /**
@@ -41,10 +48,32 @@ const STOP_WORDS = new Set([
   'gan',
   'day',
   'o',
+  'tai',
+  'quan',
+  'phuong',
+  'xa',
+  'huyen',
+  'tp',
+  'tphcm',
+  'hcm',
+  'sg',
+  'saigon',
+  'sai',
+  'gon',
+  'gia',
+  're',
+  'uy',
+  'tin',
+  'tot',
+  'nhanh',
+  'lay',
+  'lien',
   'fix',
   'repair',
   'near',
   'me',
+  'in',
+  'at',
   'shop',
   'need',
   'find',
@@ -60,6 +89,7 @@ const STANDARD_CRAFT_CATEGORIES = new Set<string>([
   'sua khoa',
   'sua dong ho',
   'sua balo tui',
+  'sua xe',
 ]);
 
 interface CraftSynonymGroup {
@@ -332,15 +362,73 @@ export const CRAFT_SYNONYM_GROUPS: CraftSynonymGroup[] = [
     ],
   },
   {
+    id: 'vehicle',
+    categories: ['Sửa xe'],
+    querySynonyms: [
+      'sua xe',
+      'tiem sua xe',
+      'sua xe may',
+      'sua xe dap',
+      'va vo',
+      'va xe',
+      'va lop',
+      'bom xe',
+      'bom banh',
+      'thay nhot',
+      'thay ruot',
+      'be banh',
+      'lung lop',
+      'can dinh',
+      'chet may',
+      'tat may',
+      'tang sen',
+      'sua phanh',
+      'thay thang',
+      'bo thang',
+      'ac quy',
+      'cuu ho xe',
+      'xe may',
+      'xe dap',
+      'tay ga',
+      // English bilingual synonyms
+      'motorbike repair',
+      'bike repair',
+      'tire patch',
+      'flat tire',
+      'oil change',
+      'mechanic',
+      'motorbike',
+      'bicycle',
+      'bike',
+      'scooter',
+      'tire',
+      'brake',
+    ],
+    artisanIndicators: [
+      'sua xe',
+      'sua xe may',
+      'sua xe dap',
+      'va vo',
+      'va xe',
+      'va lop',
+      'bom xe',
+      'bom banh',
+      'thay nhot',
+      'thay ruot',
+      'be banh',
+      'lung lop',
+      'chet may',
+      'tang sen',
+      'bo thang',
+      'ac quy',
+      'phanh xe',
+      'cuu ho',
+    ],
+  },
+  {
     id: 'other',
     categories: [],
     querySynonyms: [
-      'sua xe',
-      'va xe',
-      'bom xe',
-      'thay ruot',
-      'xe may',
-      'xe dap',
       'sua o',
       'sua du',
       'o du',
@@ -354,11 +442,6 @@ export const CRAFT_SYNONYM_GROUPS: CraftSynonymGroup[] = [
       'mai dao',
       'mai keo',
       // English bilingual synonyms
-      'bike',
-      'bicycle',
-      'motorbike',
-      'scooter',
-      'tire',
       'umbrella',
       'electronics',
       'fan',
@@ -370,14 +453,6 @@ export const CRAFT_SYNONYM_GROUPS: CraftSynonymGroup[] = [
       'sharpen',
     ],
     artisanIndicators: [
-      'sua xe',
-      'va xe',
-      'bom xe',
-      'thay ruot',
-      'sua xe may',
-      'xe dap',
-      'va vo',
-      'thay nhot',
       'sua o',
       'sua du',
       'o du',
@@ -481,9 +556,13 @@ export function buildArtisanSearchIndex(artisan: Artisan): ArtisanSearchIndex {
     [artisan.name, artisan.shortTitle, ...categoryList].join(' ')
   );
 
+  const inferredLegacyDistrict =
+    artisan.legacyDistrict || getLegacyDistrictForUnit(artisan.district);
+
   const rawLocationNorm = normalizeText(
     [
       artisan.district,
+      inferredLegacyDistrict,
       artisan.addressLandmark,
       legacyArtisan.address ?? '',
       legacyArtisan.address_landmark ?? '',
@@ -568,11 +647,13 @@ export interface ParsedSearchQuery {
   locationCoreQuery: string;
   rawTokens: string[];
   meaningfulTokens: string[];
+  serviceTokens: string[];
   matchedGroups: CraftGroupId[];
+  locationIntent: DetectedLocationIntent | null;
 }
 
 /**
- * Bước 3 & 4: Chuẩn hóa, tách từ thông minh (bỏ từ đệm & tiền tố hành chính) và nhận diện nhóm đồng nghĩa.
+ * Bước 3 & 4: Chuẩn hóa, tách Ý định Nghề (Service) và Ý định Khu vực (Quận/Phường), bỏ từ đệm.
  */
 export function parseSearchQuery(rawQuery: string): ParsedSearchQuery {
   const normalizedQuery = normalizeText(rawQuery);
@@ -582,10 +663,13 @@ export function parseSearchQuery(rawQuery: string): ParsedSearchQuery {
       locationCoreQuery: '',
       rawTokens: [],
       meaningfulTokens: [],
+      serviceTokens: [],
       matchedGroups: [],
+      locationIntent: null,
     };
   }
 
+  const locationIntent = detectLocationIntentInQuery(normalizedQuery);
   const locationCoreQuery = stripLocationPrefixes(normalizedQuery);
   const rawTokens = normalizedQuery.split(' ').filter(Boolean);
   const strippedTokens = (locationCoreQuery || normalizedQuery)
@@ -597,6 +681,18 @@ export function parseSearchQuery(rawQuery: string): ParsedSearchQuery {
       : strippedTokens;
   const meaningfulTokens =
     filteredTokens.length > 0 ? filteredTokens : rawTokens;
+
+  // Tách riêng các từ khóa thuộc phần dịch vụ (đã trừ cụm tên quận/phường vừa nhận diện)
+  let queryWithoutLocation = normalizedQuery;
+  if (locationIntent?.matchedPhrase) {
+    queryWithoutLocation = ` ${normalizedQuery} `
+      .replace(` ${locationIntent.matchedPhrase} `, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+  const serviceTokens = queryWithoutLocation
+    .split(' ')
+    .filter((tok) => tok.length > 0 && !STOP_WORDS.has(tok));
 
   // Nhận diện ý định khóa xe để "cắt chìa xe máy" không kéo nhầm nhóm sửa xe máy
   const hasLockIntent =
@@ -610,7 +706,7 @@ export function parseSearchQuery(rawQuery: string): ParsedSearchQuery {
   const matchedGroupSet = new Set<CraftGroupId>();
   for (const group of CRAFT_SYNONYM_GROUPS) {
     for (const synonym of group.querySynonyms) {
-      if (group.id === 'other' && synonym === 'xe may' && hasLockIntent) {
+      if (group.id === 'vehicle' && synonym === 'xe may' && hasLockIntent) {
         continue;
       }
       if (containsWordPhrase(normalizedQuery, synonym)) {
@@ -625,8 +721,34 @@ export function parseSearchQuery(rawQuery: string): ParsedSearchQuery {
     locationCoreQuery,
     rawTokens,
     meaningfulTokens,
+    serviceTokens,
     matchedGroups: Array.from(matchedGroupSet),
+    locationIntent,
   };
+}
+
+function artisanMatchesLocationIntent(
+  artisan: Artisan,
+  locationIntent: DetectedLocationIntent,
+  index: ArtisanSearchIndex
+): boolean {
+  if (locationIntent.matchedUnit) {
+    const unitNorm = normalizeText(locationIntent.matchedUnit);
+    if (normalizeText(artisan.district) === unitNorm) return true;
+  }
+  if (locationIntent.legacyDistrictName) {
+    if (artisanMatchesLegacyDistrict(artisan, locationIntent.legacyDistrictName)) {
+      return true;
+    }
+  }
+  if (
+    locationIntent.matchedPhrase &&
+    (containsWordPhrase(index.locationText, locationIntent.matchedPhrase) ||
+      index.locationText.includes(locationIntent.matchedPhrase))
+  ) {
+    return true;
+  }
+  return false;
 }
 
 /**
@@ -641,17 +763,60 @@ export function scoreArtisanForQuery(
   if (!parsed.normalizedQuery) return 1;
 
   const index = cachedIndex ?? buildArtisanSearchIndex(artisan);
-  const { normalizedQuery, locationCoreQuery, meaningfulTokens, matchedGroups } =
-    parsed;
+  const {
+    normalizedQuery,
+    locationCoreQuery,
+    meaningfulTokens,
+    serviceTokens,
+    matchedGroups,
+    locationIntent,
+  } = parsed;
 
   let score = 0;
 
-  // Kiểm tra cô chú thợ có thuộc nhóm nghề đồng nghĩa với truy vấn không
   const belongsToMatchedGroup =
     matchedGroups.length > 0 &&
     matchedGroups.some((groupId) =>
       artisanMatchesCraftGroup(artisan, groupId, index)
     );
+
+  const matchesLocation = locationIntent
+    ? artisanMatchesLocationIntent(artisan, locationIntent, index)
+    : false;
+
+  // Trường hợp truy vấn kết hợp CẢ Nghề + Khu vực (VD: "sửa xe bình thạnh", "vá vỏ gần quận 1")
+  if (locationIntent && (matchedGroups.length > 0 || serviceTokens.length > 0)) {
+    const matchesServiceToken =
+      serviceTokens.length > 0 &&
+      serviceTokens.every((tok) =>
+        containsTokenOrPrefix(index.primaryWords, tok)
+      );
+    const matchesService = belongsToMatchedGroup || matchesServiceToken;
+
+    if (matchesService && matchesLocation) {
+      // Khớp ĐÚNG CẢ Nghề LẪN Khu vực -> điểm cao nhất!
+      score += 185;
+      if (belongsToMatchedGroup) {
+        const hasDirectCategory = matchedGroups.some((groupId) =>
+          CRAFT_GROUP_MAP[groupId].categories.some((cat) =>
+            index.normalizedCategories.includes(normalizeText(cat))
+          )
+        );
+        if (hasDirectCategory) score += 20;
+      }
+      return score;
+    }
+    // Không trả điểm ngay nếu thiếu 1 vế; searchArtisansWithFallback sẽ nới lỏng mượt mà khi cần
+    return 0;
+  }
+
+  // Trường hợp chỉ gõ tên Quận / Phường (VD: "Bình Thạnh", "Quận 1", "Thạnh Mỹ Tây")
+  if (locationIntent && matchedGroups.length === 0 && serviceTokens.length === 0) {
+    if (matchesLocation) {
+      return 140;
+    }
+    return 0;
+  }
 
   // Điều kiện 1: Khớp nguyên cụm từ đã bỏ dấu (ưu tiên điểm cao nhất)
   if (containsWordPhrase(index.primaryText, normalizedQuery)) {
@@ -696,9 +861,6 @@ export function scoreArtisanForQuery(
       containsTokenOrPrefix(index.fullWords, tok)
     );
 
-  // Khi truy vấn đã nhận diện rõ nhóm nghề đồng nghĩa (VD: "may quần", "vá đồ"),
-  // chỉ cho phép khớp chéo sang địa chỉ/story nếu thợ thực sự thuộc nhóm nghề đó
-  // (tránh "may quần" khớp nhầm thợ khóa ở "Quận 3" có "xe máy", hoặc "vá đồ" khớp "và ... đồ" trong story).
   if (allTokensInPrimary) {
     score += 80;
   } else if (
@@ -713,11 +875,10 @@ export function scoreArtisanForQuery(
     score += 50;
   }
 
-  // Điều kiện 3: Khớp theo Bộ từ điển đồng nghĩa & nhóm nghề (Bước 4)
+  // Điều kiện 3: Khớp theo Bộ từ điển đồng nghĩa & nhóm nghề
   if (belongsToMatchedGroup) {
     score += 60;
 
-    // Ưu tiên nhẹ cho thợ gắn đúng danh mục chuẩn hoặc nhắc tên nghề ngay trong tiêu đề
     const hasDirectCategory = matchedGroups.some((groupId) =>
       CRAFT_GROUP_MAP[groupId].categories.some((cat) =>
         index.normalizedCategories.includes(normalizeText(cat))
@@ -743,16 +904,47 @@ export interface SearchArtisansOptions {
   preferWorkingWhenNoQuery?: boolean;
 }
 
+export interface SearchArtisansResponse {
+  results: RankedArtisanResult[];
+  /** Thông báo nhẹ khi hệ thống tự động nới lỏng điều kiện để không trả kết quả rỗng */
+  fallbackNotice: string | null;
+  detectedLocationLabel: string | null;
+}
+
+function sortRankedResults(
+  results: RankedArtisanResult[],
+  hasQuery: boolean,
+  sortByNearest: boolean,
+  preferWorkingWhenNoQuery: boolean
+): RankedArtisanResult[] {
+  return results.sort((a, b) => {
+    if (hasQuery && a.score !== b.score) {
+      return b.score - a.score;
+    }
+    if (!hasQuery && preferWorkingWhenNoQuery) {
+      const aWorking = a.artisan.status === 'working' ? 0 : 1;
+      const bWorking = b.artisan.status === 'working' ? 0 : 1;
+      if (aWorking !== bWorking) return aWorking - bWorking;
+    }
+    if (sortByNearest && a.distanceKm !== null && b.distanceKm !== null) {
+      return a.distanceKm - b.distanceKm;
+    }
+    return 0;
+  });
+}
+
 /**
- * Hàm tìm kiếm & xếp hạng dùng chung cho CẢ Trang chủ (/) và Bản đồ thợ (/ban-do).
- * - Khi có từ khóa: xếp theo độ liên quan giảm dần; ngang điểm thì ưu tiên khoảng cách GPS gần nhất.
- * - Khi không có từ khóa: giữ nguyên thứ tự ưu tiên (đang làm việc / GPS gần nhất).
+ * Tìm kiếm thông minh có Fallback linh hoạt:
+ * - Bước 1: Chấm điểm khớp chặt (Cả Nghề + Khu vực hoặc toàn bộ từ khóa).
+ * - Bước 2: Nếu 0 kết quả khi người dùng gõ kết hợp (VD: "sửa xe quận 7" chưa có tiệm ở Q7),
+ *   tự động nới lỏng sang hiển thị tiệm đúng NGHỀ gần nhất (kèm thông báo giải thích thân thiện),
+ *   hoặc đúng KHU VỰC nếu chưa nhận diện nghề, hoặc khớp ít nhất 1 từ khóa quan trọng.
  */
-export function searchAndRankArtisans(
+export function searchArtisansWithFallback(
   artisans: Artisan[],
   query: string,
   options: SearchArtisansOptions = {}
-): RankedArtisanResult[] {
+): SearchArtisansResponse {
   const {
     userCoords = null,
     sortByNearest = true,
@@ -761,42 +953,143 @@ export function searchAndRankArtisans(
 
   const parsed = parseSearchQuery(query);
   const hasQuery = parsed.normalizedQuery.length > 0;
+  const detectedLocationLabel =
+    parsed.locationIntent?.matchedUnit ||
+    parsed.locationIntent?.legacyDistrictName ||
+    null;
+
+  const indexCache = new Map<string, ArtisanSearchIndex>();
+  const getIndex = (a: Artisan) => {
+    let idx = indexCache.get(a.id);
+    if (!idx) {
+      idx = buildArtisanSearchIndex(a);
+      indexCache.set(a.id, idx);
+    }
+    return idx;
+  };
 
   const results: RankedArtisanResult[] = [];
-
   for (const artisan of artisans) {
-    const score = hasQuery ? scoreArtisanForQuery(artisan, parsed) : 0;
-    if (hasQuery && score <= 0) {
-      continue;
-    }
+    const score = hasQuery ? scoreArtisanForQuery(artisan, parsed, getIndex(artisan)) : 0;
+    if (hasQuery && score <= 0) continue;
 
     const distanceKm = userCoords
       ? calculateDistanceKm(userCoords, artisan.coordinates)
       : null;
-
     results.push({ artisan, score, distanceKm });
   }
 
-  results.sort((a, b) => {
-    // 1. Khi có tìm kiếm: ưu tiên điểm liên quan từ cao xuống thấp
-    if (hasQuery && a.score !== b.score) {
-      return b.score - a.score;
+  if (!hasQuery || results.length > 0) {
+    return {
+      results: sortRankedResults(results, hasQuery, sortByNearest, preferWorkingWhenNoQuery),
+      fallbackNotice: null,
+      detectedLocationLabel,
+    };
+  }
+
+  // Fallback 1: Có cả Ý định Nghề + Khu vực nhưng khu vực đó chưa có tiệm nghề này -> gợi ý đúng NGHỀ gần nhất
+  if (parsed.locationIntent && (parsed.matchedGroups.length > 0 || parsed.serviceTokens.length > 0)) {
+    const serviceOnlyResults: RankedArtisanResult[] = [];
+    for (const artisan of artisans) {
+      const idx = getIndex(artisan);
+      const matchesGroup = parsed.matchedGroups.some((g) =>
+        artisanMatchesCraftGroup(artisan, g, idx)
+      );
+      const matchesServiceTok =
+        parsed.serviceTokens.length > 0 &&
+        parsed.serviceTokens.some((tok) =>
+          containsTokenOrPrefix(idx.primaryWords, tok)
+        );
+      if (matchesGroup || matchesServiceTok) {
+        const distanceKm = userCoords
+          ? calculateDistanceKm(userCoords, artisan.coordinates)
+          : null;
+        serviceOnlyResults.push({
+          artisan,
+          score: matchesGroup ? 70 : 45,
+          distanceKm,
+        });
+      }
     }
 
-    // 2. Khi không có tìm kiếm (Trang chủ): ưu tiên cô chú đang làm việc lên trên
-    if (!hasQuery && preferWorkingWhenNoQuery) {
-      const aWorking = a.artisan.status === 'working' ? 0 : 1;
-      const bWorking = b.artisan.status === 'working' ? 0 : 1;
-      if (aWorking !== bWorking) return aWorking - bWorking;
+    if (serviceOnlyResults.length > 0) {
+      const locName = detectedLocationLabel || parsed.locationIntent.matchedPhrase;
+      return {
+        results: sortRankedResults(serviceOnlyResults, true, true, false),
+        fallbackNotice: `Chưa có góc thợ đúng nghề này tại ${locName} — đang hiển thị các góc thợ gần nhất.`,
+        detectedLocationLabel,
+      };
     }
 
-    // 3. Ngang điểm liên quan: sắp xếp theo khoảng cách GPS gần nhất
-    if (sortByNearest && a.distanceKm !== null && b.distanceKm !== null) {
-      return a.distanceKm - b.distanceKm;
+    // Nếu cả TP.HCM chưa có nghề đó, thử trả về các góc thợ thuộc đúng khu vực người dùng hỏi
+    const locationOnlyResults: RankedArtisanResult[] = [];
+    for (const artisan of artisans) {
+      const idx = getIndex(artisan);
+      if (artisanMatchesLocationIntent(artisan, parsed.locationIntent, idx)) {
+        const distanceKm = userCoords
+          ? calculateDistanceKm(userCoords, artisan.coordinates)
+          : null;
+        locationOnlyResults.push({ artisan, score: 50, distanceKm });
+      }
+    }
+    if (locationOnlyResults.length > 0) {
+      const locName = detectedLocationLabel || parsed.locationIntent.matchedPhrase;
+      return {
+        results: sortRankedResults(locationOnlyResults, true, true, false),
+        fallbackNotice: `Chưa tìm thấy đúng dịch vụ bạn gõ — đang hiển thị các góc thợ tại khu vực ${locName}.`,
+        detectedLocationLabel,
+      };
+    }
+  }
+
+  // Fallback 2: Nới lỏng theo bất kỳ từ khóa có nghĩa nào dài >= 2 ký tự (tránh 0 kết quả vì thừa 1–2 từ)
+  const looseTokens = parsed.meaningfulTokens.filter((t) => t.length >= 2);
+  if (looseTokens.length > 1) {
+    const partialResults: RankedArtisanResult[] = [];
+    for (const artisan of artisans) {
+      const idx = getIndex(artisan);
+      let matchedCount = 0;
+      for (const tok of looseTokens) {
+        if (containsTokenOrPrefix(idx.fullWords, tok)) {
+          matchedCount += 1;
+        }
+      }
+      if (matchedCount > 0) {
+        const distanceKm = userCoords
+          ? calculateDistanceKm(userCoords, artisan.coordinates)
+          : null;
+        partialResults.push({
+          artisan,
+          score: matchedCount * 25,
+          distanceKm,
+        });
+      }
     }
 
-    return 0;
-  });
+    if (partialResults.length > 0) {
+      return {
+        results: sortRankedResults(partialResults, true, true, false),
+        fallbackNotice: `Không có kết quả khớp toàn bộ “${query.trim()}” — đang hiển thị các góc thợ gần khớp nhất.`,
+        detectedLocationLabel,
+      };
+    }
+  }
 
-  return results;
+  return {
+    results: [],
+    fallbackNotice: null,
+    detectedLocationLabel,
+  };
+}
+
+/**
+ * Hàm tìm kiếm & xếp hạng dùng chung cho CẢ Trang chủ (/) và Bản đồ thợ (/ban-do).
+ * Giữ tương thích ngược 100% với các nơi đang gọi hàm này.
+ */
+export function searchAndRankArtisans(
+  artisans: Artisan[],
+  query: string,
+  options: SearchArtisansOptions = {}
+): RankedArtisanResult[] {
+  return searchArtisansWithFallback(artisans, query, options).results;
 }

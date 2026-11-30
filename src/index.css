@@ -3,30 +3,39 @@
 
 @layer base {
   :root {
-    --color-primary: #1B3B82;
-    --color-primary-hover: #142D66;
+    --vintage-cream: #F5EFE6;
+    --kraft-paper: #EAE1D3;
+    --terracotta-red: #AD2E24;
+    --workshop-orange: #EA652B;
+    --indigo-blue: #19338A;
+    --deep-indigo: #132257;
+    --ink: #1E1C1A;
+    --hairline: rgba(30, 28, 26, 0.16);
+
+    --color-primary: #19338A;
+    --color-primary-hover: #132257;
     --color-primary-tint: #EEF2FA;
-    --color-accent: #D46534;
-    --color-accent-hover: #BC5326;
+    --color-accent: #EA652B;
+    --color-accent-hover: #C8501D;
     --color-accent-tint: #FDF0E9;
-    --color-thread: #B93818;
+    --color-thread: #AD2E24;
     --color-sage: #4F6B54;
     --color-sage-tint: #EDF3EE;
-    --color-bg: #F7F2E8;
+    --color-bg: #F5EFE6;
     --color-surface: #FFFFFF;
-    --color-border: #E8DFD1;
-    --color-text-primary: #25292E;
-    --color-text-secondary: #615D57;
+    --color-border: #DFD5C5;
+    --color-text-primary: #1E1C1A;
+    --color-text-secondary: #5E5A54;
     --color-working: #4F6B54;
     --color-alert-amber: #C47A24;
-    --color-alert-red: #B93818;
+    --color-alert-red: #AD2E24;
   }
 
   html,
   body {
     font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-    background-color: #F7F2E8;
-    color: #25292E;
+    background-color: #F5EFE6;
+    color: #1E1C1A;
     margin: 0;
     padding: 0;
   }
@@ -37,8 +46,18 @@
   }
 }
 
+@theme {
+  --font-sans: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
 .font-display {
   font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+.font-editorial-display {
+  font-family: 'Playfair Display', Georgia, 'Times New Roman', serif;
+  text-wrap: balance;
 }
 
 .font-serif-editorial {
@@ -46,7 +65,57 @@
 }
 
 .font-mono {
-  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Documentary film grading: warm authentic print tone, crisp & natural on hover */
+.editorial-film-photo {
+  filter: contrast(1.03) saturate(0.95) sepia(0.06);
+  transition: filter 420ms cubic-bezier(0.16, 1, 0.3, 1), transform 520ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.group:hover .editorial-film-photo,
+.editorial-film-photo:hover {
+  filter: contrast(1.04) saturate(1.05) sepia(0);
+}
+
+/* Editorial Drop Cap for long-form stories */
+.editorial-drop-cap::first-letter {
+  font-family: 'Playfair Display', Georgia, serif;
+  color: #AD2E24;
+  float: left;
+  font-size: 3.35rem;
+  line-height: 0.84;
+  padding-right: 0.65rem;
+  padding-top: 0.2rem;
+  font-weight: 600;
+}
+
+/* Editorial link underline draw */
+.editorial-underline {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.editorial-underline::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: -2px;
+  width: 100%;
+  height: 1px;
+  background-color: currentColor;
+  transform: scaleX(0.32);
+  transform-origin: left center;
+  transition: transform 260ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.editorial-underline:hover::after,
+.editorial-underline:focus-visible::after {
+  transform: scaleX(1);
 }
 
 /* Subtle Saigon warm paper grain overlay — strictly non-interactive */
@@ -55,7 +124,7 @@
   inset: 0;
   pointer-events: none;
   z-index: 9999;
-  opacity: 0.025;
+  opacity: 0.03;
   background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='craftNoise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23craftNoise)'/%3E%3C/svg%3E");
   background-repeat: repeat;
 }
@@ -263,6 +332,10 @@
   .mascot-blink,
   .mascot-sparkle {
     animation: none !important;
+  }
+  .editorial-film-photo,
+  .editorial-underline::after {
+    transition: none !important;
   }
 }
 

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { memo, useEffect, useRef } from 'react';
 import L from 'leaflet';
 import { HCMC_DEFAULT_CENTER } from '../data/artisans';
 import type { Artisan, UserLocation } from '../types/artisan';
@@ -19,6 +19,8 @@ function escapeHtml(text: string): string {
 
 function createMiniPinIcon(artisan: Artisan): L.DivIcon {
   const firstName = artisan.name.split(/[–-]/)[0]?.trim() || artisan.shortTitle;
+  const isVehicle = artisan.categories.includes('Sửa xe');
+  const bg = isVehicle ? '#C2410C' : '#19338A';
   const html = `
     <div style="
       position: relative;
@@ -33,26 +35,27 @@ function createMiniPinIcon(artisan: Artisan): L.DivIcon {
         align-items: center;
         gap: 5px;
         padding: 4px 9px;
-        border-radius: 9999px;
-        background: #1B3B82;
-        color: #F7F2E8;
-        border: 2px solid #FFFFFF;
-        box-shadow: 0 4px 12px rgba(27,59,130,0.32);
+        border-radius: 8px;
+        background: ${bg};
+        color: #F5EFE6;
+        border: 2px solid #F5EFE6;
+        box-shadow: 0 4px 10px rgba(30,28,26,0.28);
         white-space: nowrap;
         font-family: 'Be Vietnam Pro', sans-serif;
         font-size: 11px;
         font-weight: 700;
       ">
-        <span style="width:6px;height:6px;border-radius:9999px;background:#D46534;flex-shrink:0;"></span>
+        <span style="width:6px;height:6px;border-radius:9999px;background:#EA652B;flex-shrink:0;"></span>
         <span>${escapeHtml(firstName)}</span>
       </div>
       <div style="
-        width: 0;
-        height: 0;
-        border-left: 5px solid transparent;
-        border-right: 5px solid transparent;
-        border-top: 6px solid #1B3B82;
-        margin-top: -1px;
+        width: 7px;
+        height: 7px;
+        background: ${bg};
+        border-right: 2px solid #F5EFE6;
+        border-bottom: 2px solid #F5EFE6;
+        transform: rotate(45deg);
+        margin-top: -4px;
       "></div>
     </div>
   `;
@@ -67,9 +70,9 @@ function createMiniPinIcon(artisan: Artisan): L.DivIcon {
 
 function createMiniUserIcon(): L.DivIcon {
   const html = `
-    <div style="position:relative; width:24px; height:24px; transform:translate(-50%,-50%); display:flex; align-items:center; justify-content:center;">
-      <span class="gps-pulse-ring" style="position:absolute; width:22px; height:22px; border-radius:9999px; background:rgba(212,101,52,0.3);"></span>
-      <span style="position:relative; width:13px; height:13px; border-radius:9999px; background:#D46534; border:2.5px solid #FFFFFF; box-shadow:0 2px 6px rgba(37,41,46,0.3);"></span>
+    <div style="position:relative; width:26px; height:26px; transform:translate(-50%,-50%); display:flex; align-items:center; justify-content:center;">
+      <span class="gps-pulse-ring" style="position:absolute; width:24px; height:24px; border-radius:9999px; background:rgba(220,38,38,0.28);"></span>
+      <span style="position:relative; width:13px; height:13px; border-radius:9999px; background:#DC2626; border:2.5px solid #FFFFFF; box-shadow:0 2px 6px rgba(220,38,38,0.42);"></span>
     </div>
   `;
   return L.divIcon({
@@ -83,9 +86,9 @@ function createMiniUserIcon(): L.DivIcon {
 /**
  * Bản đồ tương tác thu gọn trên Trang chủ ("Quanh khu vực của bạn"):
  * - Dùng OpenStreetMap chuẩn (KHÔNG dùng Carto)
- * - Tự động dọn sạch map instance khi unmount
+ * - Chấm GPS người dùng màu ĐỎ (#DC2626) đồng bộ với /ban-do
  */
-export function HomeMiniMap({
+export const HomeMiniMap = memo(function HomeMiniMap({
   artisans,
   userLocation,
   onSelectArtisan,
@@ -143,7 +146,7 @@ export function HomeMiniMap({
     if (!layer || !map) return;
 
     layer.clearLayers();
-    const visible = artisans.slice(0, 12);
+    const visible = artisans.slice(0, 14);
 
     const bounds: [number, number][] = [];
     visible.forEach((artisan) => {
@@ -189,8 +192,8 @@ export function HomeMiniMap({
   return (
     <div
       ref={containerRef}
-      className="w-full h-[280px] sm:h-[320px] rounded-2xl overflow-hidden border border-[#E8DFD1] bg-[#EFE8DB]"
+      className="w-full h-[290px] sm:h-[340px] overflow-hidden border border-[#1E1C1A]/18 bg-[#EAE1D3]"
       aria-label="Bản đồ thu gọn các góc thợ quanh khu vực của bạn"
     />
   );
-}
+});

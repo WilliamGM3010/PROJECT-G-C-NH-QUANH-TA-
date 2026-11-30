@@ -350,6 +350,8 @@ function mapCategoryToIllustration(category: CraftCategory): IllustrationVariant
       return 'locksmith';
     case 'Sửa balo/túi':
       return 'bag_repair';
+    case 'Sửa xe':
+      return 'vehicle_repair';
   }
 }
 

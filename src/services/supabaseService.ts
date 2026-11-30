@@ -2,6 +2,7 @@ import {
   CRAFT_CATEGORIES,
   INITIAL_ADMIN_ACCOUNTS,
 } from '../data/artisans';
+import { getLegacyDistrictForUnit } from '../data/hcmcDistrictMapping';
 import {
   getLocationFallbackCoords,
   resolveLocationName,
@@ -24,6 +25,7 @@ import type {
   PendingSuggestion,
   PraiseEntry,
   PriceItem,
+  ShopScale,
   StatusReport,
 } from '../types/artisan';
 import {
@@ -162,6 +164,8 @@ function mapCategoryToIllustration(category: CraftCategory): IllustrationVariant
       return 'locksmith';
     case 'Sửa balo/túi':
       return 'bag_repair';
+    case 'Sửa xe':
+      return 'vehicle_repair';
   }
 }
 
@@ -176,11 +180,52 @@ function normalizeIllustration(
     'bag_repair',
     'knit_tailor',
     'leather_shoes',
+    'vehicle_repair',
   ];
   const str = String(value ?? '');
   return allowed.includes(str as IllustrationVariant)
     ? (str as IllustrationVariant)
     : mapCategoryToIllustration(primaryCat);
+}
+
+function normalizeShopScale(value: unknown): ShopScale | undefined {
+  if (value === 'via-he' || value === 'tiem-lon') return value;
+  return undefined;
+}
+
+const OPTIONAL_ARTISAN_COLUMNS = [
+  'legacy_district',
+  'shop_scale',
+  'is_verified',
+  'verified_at',
+  'bus_routes',
+  'community_confirm_count',
+] as const;
+
+function isMissingColumnError(err: unknown): boolean {
+  const msg =
+    err instanceof Error
+      ? err.message
+      : typeof err === 'object' && err !== null && 'message' in err
+        ? String((err as { message: unknown }).message)
+        : String(err ?? '');
+  const lower = msg.toLowerCase();
+  return (
+    (lower.includes('column') && lower.includes('does not exist')) ||
+    lower.includes('could not find the') ||
+    lower.includes('schema cache') ||
+    lower.includes('pgrst204')
+  );
+}
+
+function stripOptionalArtisanColumns(
+  row: Record<string, unknown>
+): Record<string, unknown> {
+  const next = { ...row };
+  for (const col of OPTIONAL_ARTISAN_COLUMNS) {
+    delete next[col];
+  }
+  return next;
 }
 
 function normalizeStatus(value: unknown): ArtisanStatus {
@@ -293,6 +338,33 @@ export function rowToArtisan(row: UnknownRow): Artisan {
       String(row.approval_status ?? 'approved').toLowerCase() === 'pending'
         ? 'pending'
         : 'approved',
+    legacyDistrict:
+      typeof row.legacy_district === 'string' && row.legacy_district.trim()
+        ? row.legacy_district.trim()
+        : typeof row.legacyDistrict === 'string' && row.legacyDistrict.trim()
+          ? row.legacyDistrict.trim()
+          : getLegacyDistrictForUnit(district) || undefined,
+    shopScale: normalizeShopScale(row.shop_scale ?? row.shopScale) ?? 'via-he',
+    isVerified:
+      row.is_verified !== undefined
+        ? Boolean(row.is_verified)
+        : row.isVerified !== undefined
+          ? Boolean(row.isVerified)
+          : Boolean(row.has_consent ?? row.hasConsent ?? true),
+    verifiedAt:
+      typeof row.verified_at === 'string' && row.verified_at.trim()
+        ? row.verified_at.trim()
+        : typeof row.verifiedAt === 'string' && row.verifiedAt.trim()
+          ? row.verifiedAt.trim()
+          : undefined,
+    busRoutes:
+      typeof row.bus_routes === 'string' && row.bus_routes.trim()
+        ? row.bus_routes.trim()
+        : typeof row.busRoutes === 'string' && row.busRoutes.trim()
+          ? row.busRoutes.trim()
+          : undefined,
+    communityConfirmCount:
+      Number(row.community_confirm_count ?? row.communityConfirmCount ?? 0) || 0,
     pic: typeof row.pic === 'string' && row.pic.trim() ? row.pic : undefined,
     internalNotes:
       typeof row.internal_notes === 'string' && row.internal_notes.trim()
@@ -323,6 +395,15 @@ export function rowToPendingSuggestion(row: UnknownRow): PendingSuggestion {
     name: String(row.name ?? 'Đề xuất mới'),
     categories,
     district,
+    legacyDistrict:
+      typeof row.legacy_district === 'string' && row.legacy_district.trim()
+        ? row.legacy_district.trim()
+        : getLegacyDistrictForUnit(district) || undefined,
+    shopScale: normalizeShopScale(row.shop_scale ?? row.shopScale) ?? 'via-he',
+    busRoutes:
+      typeof row.bus_routes === 'string' && row.bus_routes.trim()
+        ? row.bus_routes.trim()
+        : undefined,
     coordinates,
     addressLandmark: String(row.address_landmark ?? row.addressLandmark ?? ''),
     hours: String(row.hours ?? '08:00 – 17:30'),
@@ -349,6 +430,13 @@ export function artisanToRow(
     short_title: artisan.shortTitle,
     categories: artisan.categories,
     district: artisan.district,
+    legacy_district:
+      artisan.legacyDistrict ?? (getLegacyDistrictForUnit(artisan.district) || null),
+    shop_scale: artisan.shopScale ?? 'via-he',
+    is_verified: Boolean(artisan.isVerified),
+    verified_at: artisan.verifiedAt ?? artisan.verifiedDate ?? null,
+    bus_routes: artisan.busRoutes ?? null,
+    community_confirm_count: artisan.communityConfirmCount ?? 0,
     lat: artisan.coordinates.lat,
     lng: artisan.coordinates.lng,
     address_landmark: artisan.addressLandmark,
@@ -392,6 +480,12 @@ export function pendingSuggestionToRow(
     short_title: `${firstPart} · ${primaryCat}`,
     categories: suggestion.categories,
     district: suggestion.district,
+    legacy_district:
+      suggestion.legacyDistrict ??
+      (getLegacyDistrictForUnit(suggestion.district) || null),
+    shop_scale: suggestion.shopScale ?? 'via-he',
+    is_verified: false,
+    bus_routes: suggestion.busRoutes ?? null,
     lat: coords.lat,
     lng: coords.lng,
     address_landmark: suggestion.addressLandmark,
@@ -412,7 +506,7 @@ export function pendingSuggestionToRow(
     payment_method: suggestion.paymentMethod,
     parking_info: suggestion.parkingInfo,
     has_consent: false,
-    hide_portrait: true,
+    hide_portrait: suggestion.customImageUrl ? false : true,
     is_hidden: false,
     illustration_variant: mapCategoryToIllustration(primaryCat),
     custom_image_url: suggestion.customImageUrl ?? null,
@@ -563,14 +657,25 @@ export async function insertPendingArtisanDb(
   }
 
   const row = pendingSuggestionToRow(suggestion);
-  const { data, error } = await supabase
+  const firstAttempt = await supabase
     .from('artisans')
     .insert(row)
     .select('*')
     .single();
 
-  if (error) throw error;
-  return rowToPendingSuggestion((data ?? row) as UnknownRow);
+  if (firstAttempt.error && isMissingColumnError(firstAttempt.error)) {
+    const safeRow = stripOptionalArtisanColumns(row);
+    const retry = await supabase
+      .from('artisans')
+      .insert(safeRow)
+      .select('*')
+      .single();
+    if (retry.error) throw retry.error;
+    return rowToPendingSuggestion((retry.data ?? row) as UnknownRow);
+  }
+
+  if (firstAttempt.error) throw firstAttempt.error;
+  return rowToPendingSuggestion((firstAttempt.data ?? row) as UnknownRow);
 }
 
 /**
@@ -590,14 +695,32 @@ export async function upsertApprovedArtisanDb(
     : artisan;
 
   const row = artisanToRow(finalArtisan, 'approved');
-  const { data, error } = await supabase
+  const firstAttempt = await supabase
     .from('artisans')
     .upsert(row, { onConflict: 'id' })
     .select('*')
     .single();
 
-  if (error) throw error;
-  return rowToArtisan((data ?? row) as UnknownRow);
+  if (firstAttempt.error && isMissingColumnError(firstAttempt.error)) {
+    const safeRow = stripOptionalArtisanColumns(row);
+    const retry = await supabase
+      .from('artisans')
+      .upsert(safeRow, { onConflict: 'id' })
+      .select('*')
+      .single();
+    if (retry.error) throw retry.error;
+    return {
+      ...rowToArtisan((retry.data ?? row) as UnknownRow),
+      legacyDistrict: finalArtisan.legacyDistrict,
+      shopScale: finalArtisan.shopScale,
+      isVerified: finalArtisan.isVerified,
+      verifiedAt: finalArtisan.verifiedAt,
+      busRoutes: finalArtisan.busRoutes,
+    };
+  }
+
+  if (firstAttempt.error) throw firstAttempt.error;
+  return rowToArtisan((firstAttempt.data ?? row) as UnknownRow);
 }
 
 /**
@@ -611,16 +734,27 @@ export async function updateArtisanFieldsDb(
     throw new Error('Supabase chưa được cấu hình.');
   }
 
-  const { error } = await supabase
+  const firstAttempt = await supabase
     .from('artisans')
     .update(patch)
     .eq('id', artisanId);
 
-  if (error) throw error;
+  if (firstAttempt.error && isMissingColumnError(firstAttempt.error)) {
+    const safePatch = stripOptionalArtisanColumns(patch);
+    if (Object.keys(safePatch).length === 0) return;
+    const retry = await supabase
+      .from('artisans')
+      .update(safePatch)
+      .eq('id', artisanId);
+    if (retry.error) throw retry.error;
+    return;
+  }
+
+  if (firstAttempt.error) throw firstAttempt.error;
 }
 
 /**
- * Nạp hàng loạt cô chú thợ (dùng cho nút "Nạp 6 dữ liệu mẫu vào Database" & Nhập CSV).
+ * Nạp hàng loạt cô chú thợ (dùng cho nút "Nạp dữ liệu mẫu vào Database" & Nhập CSV).
  */
 export async function bulkUpsertArtisansDb(artisans: Artisan[]): Promise<Artisan[]> {
   if (!isSupabaseConfigured || !supabase) {
@@ -628,13 +762,23 @@ export async function bulkUpsertArtisansDb(artisans: Artisan[]): Promise<Artisan
   }
 
   const rows = artisans.map((a) => artisanToRow(a, 'approved'));
-  const { data, error } = await supabase
+  const firstAttempt = await supabase
     .from('artisans')
     .upsert(rows, { onConflict: 'id' })
     .select('*');
 
-  if (error) throw error;
-  return (data ?? rows).map((r) => rowToArtisan(r as UnknownRow));
+  if (firstAttempt.error && isMissingColumnError(firstAttempt.error)) {
+    const safeRows = rows.map(stripOptionalArtisanColumns);
+    const retry = await supabase
+      .from('artisans')
+      .upsert(safeRows, { onConflict: 'id' })
+      .select('*');
+    if (retry.error) throw retry.error;
+    return (retry.data ?? rows).map((r) => rowToArtisan(r as UnknownRow));
+  }
+
+  if (firstAttempt.error) throw firstAttempt.error;
+  return (firstAttempt.data ?? rows).map((r) => rowToArtisan(r as UnknownRow));
 }
 
 export async function deleteArtisanDb(artisanId: string): Promise<void> {

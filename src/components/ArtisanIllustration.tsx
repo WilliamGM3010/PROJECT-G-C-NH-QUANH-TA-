@@ -25,9 +25,11 @@ export function ArtisanIllustration({
       <img
         src={customImageUrl}
         alt={alt}
+        loading="lazy"
+        decoding="async"
         referrerPolicy="no-referrer"
         onError={() => setImgError(true)}
-        className={`w-full h-full object-cover ${className}`}
+        className={`w-full h-full object-cover object-center ${className}`}
       />
     );
   }
@@ -44,6 +46,7 @@ export function ArtisanIllustration({
       {variant === 'bag_repair' && <BagRepairArtwork />}
       {variant === 'knit_tailor' && <KnitTailorArtwork />}
       {variant === 'leather_shoes' && <LeatherShoesArtwork />}
+      {variant === 'vehicle_repair' && <VehicleRepairArtwork />}
     </div>
   );
 }
@@ -359,6 +362,56 @@ function LeatherShoesArtwork() {
       <g transform="translate(56, 226)">
         <rect x="0" y="0" width="96" height="18" rx="8" fill="#B87A4B" stroke="#162442" strokeWidth="2.5" />
         <rect x="6" y="18" width="84" height="14" rx="2" fill="#2A2421" />
+      </g>
+    </svg>
+  );
+}
+
+function VehicleRepairArtwork() {
+  return (
+    <svg viewBox="0 0 400 300" className="w-full h-full object-cover" preserveAspectRatio="xMidYMid slice">
+      <defs>
+        <linearGradient id="vehicleBg" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#F9E8DE" />
+          <stop offset="55%" stopColor="#F0D0BC" />
+          <stop offset="100%" stopColor="#DFB398" />
+        </linearGradient>
+      </defs>
+      <rect width="400" height="300" fill="url(#vehicleBg)" />
+      {/* Warm sunlight glow */}
+      <circle cx="330" cy="48" r="70" fill="#FFF7EB" opacity="0.58" />
+      <circle cx="64" cy="44" r="46" fill="#C2410C" opacity="0.1" />
+      {/* Sidewalk workshop floor */}
+      <rect x="0" y="206" width="400" height="94" fill="#6F5647" />
+      <line x1="0" y1="208" x2="400" y2="208" stroke="#9B7A66" strokeWidth="3" />
+      {/* Wheel & Tire */}
+      <g transform="translate(88, 72)">
+        <circle cx="84" cy="84" r="66" fill="#25292E" stroke="#162442" strokeWidth="4" />
+        <circle cx="84" cy="84" r="44" fill="#EFE7D8" stroke="#162442" strokeWidth="3" />
+        <circle cx="84" cy="84" r="14" fill="#C2410C" stroke="#162442" strokeWidth="2.5" />
+        {/* Spokes */}
+        <line x1="84" y1="40" x2="84" y2="128" stroke="#162442" strokeWidth="2.4" />
+        <line x1="40" y1="84" x2="128" y2="84" stroke="#162442" strokeWidth="2.4" />
+        <line x1="53" y1="53" x2="115" y2="115" stroke="#162442" strokeWidth="2" />
+        <line x1="115" y1="53" x2="53" y2="115" stroke="#162442" strokeWidth="2" />
+      </g>
+      {/* Air Pump */}
+      <g transform="translate(278, 80)">
+        <rect x="22" y="18" width="22" height="106" rx="6" fill="#C2410C" stroke="#162442" strokeWidth="3" />
+        <rect x="8" y="8" width="50" height="10" rx="5" fill="#162442" />
+        <rect x="6" y="122" width="54" height="10" rx="4" fill="#162442" />
+        <path d="M22 110 C-6 112, -10 144, -26 144" fill="none" stroke="#162442" strokeWidth="4" strokeLinecap="round" />
+      </g>
+      {/* Wrench & Oil Can on floor */}
+      <g transform="translate(46, 226) rotate(-6)">
+        <rect x="0" y="10" width="96" height="12" rx="6" fill="#E2E8F0" stroke="#162442" strokeWidth="2.5" />
+        <circle cx="8" cy="16" r="12" fill="#E2E8F0" stroke="#162442" strokeWidth="2.5" />
+        <circle cx="8" cy="16" r="5" fill="#6F5647" />
+      </g>
+      <g transform="translate(268, 214)">
+        <rect x="0" y="10" width="52" height="40" rx="8" fill="#E9A825" stroke="#162442" strokeWidth="2.5" />
+        <rect x="14" y="0" width="24" height="12" rx="3" fill="#C2410C" stroke="#162442" strokeWidth="2" />
+        <line x1="10" y1="28" x2="42" y2="28" stroke="#162442" strokeWidth="2.5" />
       </g>
     </svg>
   );

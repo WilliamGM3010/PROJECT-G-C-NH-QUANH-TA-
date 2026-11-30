@@ -1,24 +1,26 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
-  ArrowUpRight,
+  BadgeCheck,
   Compass,
-  Footprints,
-  KeyRound,
+  Info,
   Loader2,
   LocateFixed,
   MapPin,
+  Navigation,
   PlusCircle,
   RefreshCw,
-  Scissors,
   Search,
-  ShoppingBag,
+  Store,
   Tag,
-  Watch,
   WifiOff,
-  Wrench,
   X,
 } from 'lucide-react';
+import {
+  artisanMatchesLegacyDistrict,
+  getUnitsForLegacyDistrict,
+  HCMC_LEGACY_DISTRICTS,
+} from '../data/hcmcDistrictMapping';
 import { GTQT_COVER_SRC } from '../data/team';
 import type {
   AppTab,
@@ -32,10 +34,22 @@ import { formatCompactDistance } from '../utils/geo';
 import { sanitizeImageSrc } from '../utils/richText';
 import {
   artisanMatchesCraftGroup,
-  searchAndRankArtisans,
+  searchArtisansWithFallback,
   type CraftGroupId,
 } from '../utils/searchArtisans';
 import { ArtisanIllustration } from './ArtisanIllustration';
+import {
+  CraftToolLineIcon,
+  EditorialEmptyState,
+  EditorialSkeletonGrid,
+  HandDrawnUnderline,
+} from './editorial/CraftDecor';
+import {
+  EditorialLink,
+  RedThreadDivider,
+  RevealText,
+  RevealUp,
+} from './editorial/MotionPrimitives';
 import { HomeMiniMap } from './HomeMiniMap';
 import { LocationSelector } from './LocationSelector';
 import { PriceComparisonModal } from './PriceComparisonModal';
@@ -44,45 +58,53 @@ interface ServiceCategoryItem {
   id: string;
   groupId: CraftGroupId;
   label: string;
-  Icon: typeof Wrench;
+  description: string;
+  accentHex?: string;
 }
 
 const SERVICE_CATEGORY_ITEMS: ServiceCategoryItem[] = [
   {
     id: 'shoes',
     groupId: 'shoes',
-    label: 'Giày dép',
-    Icon: Footprints,
+    label: 'Sửa giày dép',
+    description: 'Dán đế, khâu viền sneaker, đánh xi & dưỡng da',
   },
   {
     id: 'tailor',
     groupId: 'tailor',
-    label: 'Quần áo / May vá',
-    Icon: Scissors,
+    label: 'May vá quần áo',
+    description: 'Lên lai jeans, bóp eo, thay dây kéo, mạng đồ len',
   },
   {
     id: 'lock',
     groupId: 'lock',
-    label: 'Chìa khóa',
-    Icon: KeyRound,
+    label: 'Sửa khóa',
+    description: 'Đánh chìa phòng trọ, cắt chìa xe máy, mở khóa kẹt',
   },
   {
     id: 'watch',
     groupId: 'watch',
-    label: 'Đồng hồ',
-    Icon: Watch,
+    label: 'Sửa đồng hồ',
+    description: 'Thay pin Nhật, cắt mắt dây, lau dầu & chống ẩm',
   },
   {
     id: 'bag',
     groupId: 'bag',
-    label: 'Balo / Túi xách',
-    Icon: ShoppingBag,
+    label: 'Sửa balo & túi',
+    description: 'Thay đầu kéo, may gia cố quai đeo, thay bánh vali',
   },
   {
-    id: 'electronics',
+    id: 'vehicle',
+    groupId: 'vehicle',
+    label: 'Sửa xe máy & Xe đạp',
+    description: 'Vá vỏ, thay nhớt, sửa phanh, cứu hộ xe gần nhà',
+    accentHex: '#C2410C',
+  },
+  {
+    id: 'other',
     groupId: 'other',
     label: 'Đồ điện & Khác',
-    Icon: Wrench,
+    description: 'Sửa quạt, nồi cơm, mài dao kéo & đồ gia dụng',
   },
 ];
 
@@ -127,906 +149,847 @@ export function HomeDiscoveryView({
   onOpenArticle,
   onNavigateTab,
 }: HomeDiscoveryViewProps) {
-  const [selectedCatId, setSelectedCatId] = useState<string | null>(null);
-  const [priceModalOpen, setPriceModalOpen] = useState(false);
-  const [bannerSrc, setBannerSrc] = useState<string>('/cover-gtqt.gif');
-  const resultsSectionRef = useRef<HTMLElement | null>(null);
+  const [selectedServiceId, setSelectedServiceId] = useState<string | null>(null);
+  const [selectedLegacyDistrict, setSelectedLegacyDistrict] = useState<string>('Tất cả');
+  const [debouncedQuery, setDebouncedQuery] = useState(searchQuery);
+  const [showAllDirectory, setShowAllDirectory] = useState(false);
+  const [priceCompareOpen, setPriceCompareOpen] = useState(false);
 
-  const handleBannerError = () => {
-    setBannerSrc((prev) => {
-      if (prev === '/cover-gtqt.gif') return '/cover-gtqt.jpg';
-      if (prev === '/cover-gtqt.jpg') return GTQT_COVER_SRC;
-      return prev;
-    });
-  };
+  const directorySectionRef = useRef<HTMLElement | null>(null);
+  const categorySectionRef = useRef<HTMLElement | null>(null);
 
-  const hasRealGps =
-    gpsStatus === 'granted' && userLocation?.source === 'gps';
+  // Debounce 200ms cho tìm kiếm mượt mà
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedQuery(searchQuery);
+    }, 200);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery]);
 
-  const visiblePublicArtisans = useMemo(
+  const allowedUnitsForSelector = useMemo(
     () =>
-      artisans.filter((a) => !a.isHidden && a.approvalStatus !== 'pending'),
-    [artisans]
+      selectedLegacyDistrict === 'Tất cả'
+        ? undefined
+        : getUnitsForLegacyDistrict(selectedLegacyDistrict),
+    [selectedLegacyDistrict]
   );
 
-  const categoryCounts = useMemo(() => {
-    const map: Record<string, number> = {};
-    for (const item of SERVICE_CATEGORY_ITEMS) {
-      map[item.id] = visiblePublicArtisans.filter((a) =>
-        artisanMatchesCraftGroup(a, item.groupId)
-      ).length;
-    }
-    return map;
-  }, [visiblePublicArtisans]);
-
-  const activeCategory = useMemo(
-    () =>
-      selectedCatId
-        ? (SERVICE_CATEGORY_ITEMS.find((c) => c.id === selectedCatId) ?? null)
-        : null,
-    [selectedCatId]
-  );
-
-  const suggestedArtisans = useMemo(() => {
-    const preFiltered = visiblePublicArtisans.filter((artisan) => {
+  // Lọc cơ sở theo Quận/Huyện + Phường/Xã + Nhóm ngành nghề
+  const preFilteredArtisans = useMemo(() => {
+    return artisans.filter((artisan) => {
+      if (
+        selectedLegacyDistrict !== 'Tất cả' &&
+        !artisanMatchesLegacyDistrict(artisan, selectedLegacyDistrict)
+      ) {
+        return false;
+      }
       if (
         selectedDistrict !== 'Tất cả khu vực' &&
         artisan.district !== selectedDistrict
       ) {
         return false;
       }
-
-      if (
-        activeCategory &&
-        !artisanMatchesCraftGroup(artisan, activeCategory.groupId)
-      ) {
-        return false;
+      if (selectedServiceId) {
+        const meta = SERVICE_CATEGORY_ITEMS.find((i) => i.id === selectedServiceId);
+        if (meta && !artisanMatchesCraftGroup(artisan, meta.groupId)) {
+          return false;
+        }
       }
-
       return true;
     });
+  }, [artisans, selectedLegacyDistrict, selectedDistrict, selectedServiceId]);
 
-    return searchAndRankArtisans(preFiltered, searchQuery, {
-      userCoords: hasRealGps && userLocation ? userLocation.coords : null,
+  // Tìm kiếm song ngữ thông minh có fallback (tránh 0 kết quả vì thừa từ khóa)
+  const searchResponse = useMemo(() => {
+    return searchArtisansWithFallback(preFilteredArtisans, debouncedQuery, {
+      userCoords: userLocation?.coords ?? null,
       sortByNearest: true,
       preferWorkingWhenNoQuery: true,
     });
-  }, [
-    visiblePublicArtisans,
-    searchQuery,
-    selectedDistrict,
-    activeCategory,
-    hasRealGps,
-    userLocation,
-  ]);
+  }, [preFilteredArtisans, debouncedQuery, userLocation]);
 
-  const hasActiveFilters =
-    searchQuery.trim() !== '' ||
-    selectedCatId !== null ||
+  const rankedResults = searchResponse.results;
+  const fallbackNotice = searchResponse.fallbackNotice;
+
+  const displayedResults = showAllDirectory
+    ? rankedResults
+    : rankedResults.slice(0, 6);
+
+  const coveredAreasCount = useMemo(() => {
+    const set = new Set<string>();
+    for (const a of artisans) {
+      if (a.district) set.add(a.district);
+    }
+    return set.size;
+  }, [artisans]);
+
+  const publishedArticles = useMemo(
+    () => articles.filter((a) => a.status === 'published').slice(0, 3),
+    [articles]
+  );
+
+  const hasActiveFilter =
+    Boolean(searchQuery.trim()) ||
+    selectedServiceId !== null ||
+    selectedLegacyDistrict !== 'Tất cả' ||
     selectedDistrict !== 'Tất cả khu vực';
-
-  const displayedArtisans = hasActiveFilters
-    ? suggestedArtisans
-    : suggestedArtisans.slice(0, 3);
-  const remainingCount = Math.max(0, suggestedArtisans.length - 3);
 
   const handleResetFilters = () => {
     onSearchQueryChange('');
-    setSelectedCatId(null);
+    setSelectedServiceId(null);
+    setSelectedLegacyDistrict('Tất cả');
     onSelectedDistrictChange('Tất cả khu vực');
   };
 
-  const handleSearchSubmit = () => {
-    resultsSectionRef.current?.scrollIntoView({
-      behavior: 'smooth',
-      block: 'start',
-    });
+  const handleLegacyDistrictChange = (nextLegacy: string) => {
+    setSelectedLegacyDistrict(nextLegacy);
+    if (selectedDistrict !== 'Tất cả khu vực' && nextLegacy !== 'Tất cả') {
+      const units = getUnitsForLegacyDistrict(nextLegacy);
+      if (!units.includes(selectedDistrict)) {
+        onSelectedDistrictChange('Tất cả khu vực');
+      }
+    }
   };
 
-  const sectionTitle = useMemo(() => {
-    const trimmed = searchQuery.trim();
-    if (trimmed) return `Kết quả cho "${trimmed}"`;
-    if (activeCategory) return `Góc thợ ${activeCategory.label.toLowerCase()}`;
-    if (selectedDistrict !== 'Tất cả khu vực')
-      return `Góc thợ tại ${selectedDistrict}`;
-    if (hasRealGps) return 'Góc thợ gần bạn nhất';
-    return 'Góc thợ tiêu biểu quanh Sài Gòn';
-  }, [searchQuery, activeCategory, selectedDistrict, hasRealGps]);
+  const scrollToDirectory = () => {
+    directorySectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
 
-  // 2 câu chuyện biên tập nổi bật (ưu tiên bài viết Bản tin đã xuất bản, fallback sang câu chuyện cô chú thợ)
-  const editorialStories = useMemo(() => {
-    const published = articles.filter((a) => a.status === 'published');
-    if (published.length >= 2) {
-      return published.slice(0, 2).map((article) => ({
-        kind: 'article' as const,
-        id: article.id,
-        kicker: article.category,
-        date: article.publishedAt,
-        title: article.title,
-        excerpt: article.subtitle,
-        imageUrl: sanitizeImageSrc(article.imageUrl),
-        article,
-      }));
-    }
-
-    const fromArticles = published.map((article) => ({
-      kind: 'article' as const,
-      id: article.id,
-      kicker: article.category,
-      date: article.publishedAt,
-      title: article.title,
-      excerpt: article.subtitle,
-      imageUrl: sanitizeImageSrc(article.imageUrl),
-      article,
-    }));
-
-    const fromArtisans = visiblePublicArtisans
-      .filter((a) => a.story && a.story.trim().length > 20)
-      .slice(0, 2 - fromArticles.length)
-      .map((artisan) => ({
-        kind: 'artisan' as const,
-        id: artisan.id,
-        kicker: artisan.categories[0] ?? 'Chuyện nghề',
-        date: artisan.district,
-        title: artisan.name,
-        excerpt: artisan.story,
-        imageUrl: artisan.hidePortrait ? undefined : artisan.customImageUrl,
-        artisan,
-      }));
-
-    return [...fromArticles, ...fromArtisans];
-  }, [articles, visiblePublicArtisans]);
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setDebouncedQuery(searchQuery);
+    scrollToDirectory();
+  };
 
   return (
-    <div className="bg-[#F7F2E8] text-[#25292E] overflow-x-hidden">
-      {/* ============================================================
-          1. HERO EDITORIAL — BANNER GIF TRÀN VIỀN FULL-BLEED + TÌM KIẾM CĂN GIỮA
-         ============================================================ */}
-      <section>
-        {/* Banner GIF tràn viền toàn màn hình sát ngay dưới thanh Header, không đè chữ/lớp tối */}
-        <div className="w-full relative overflow-hidden bg-[#FDF2E6]">
-          <img
-            src={bannerSrc}
-            alt="Góc Thợ Quanh Ta"
-            fetchPriority="high"
-            decoding="async"
-            onError={handleBannerError}
-            className="w-full h-auto max-h-[480px] xl:max-h-[560px] object-cover object-center block"
-          />
-          <div
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-12 md:h-20 bg-gradient-to-t from-[#F7F2E8] via-[#F7F2E8]/45 to-transparent"
-            aria-hidden="true"
-          />
-        </div>
+    <div className="w-full bg-[#F5EFE6] text-[#1E1C1A] pb-16">
+      {/* =====================================================================
+          1. BANNER GIF TRÀN NGANG NGUYÊN BẢN + HIỆU ỨNG BLUR SƯƠNG 3 LỚP HÒA NỀN
+      ===================================================================== */}
+      <section
+        aria-label="Banner minh họa Góc Thợ Quanh Ta"
+        className="relative w-full overflow-hidden bg-[#F5EFE6]"
+      >
+        <img
+          src={GTQT_COVER_SRC}
+          alt="Góc Thợ Quanh Ta — Tranh minh họa những góc nghề thủ công Sài Gòn"
+          className="w-full h-auto block select-none"
+          style={{
+            maskImage:
+              'linear-gradient(to bottom, black 0%, black 76%, rgba(0,0,0,0.65) 86%, transparent 100%)',
+            WebkitMaskImage:
+              'linear-gradient(to bottom, black 0%, black 76%, rgba(0,0,0,0.65) 86%, transparent 100%)',
+          }}
+        />
 
-        {/* Nội dung Hero căn giữa ngay bên dưới banner */}
-        <div className="max-w-3xl mx-auto px-5 text-center mt-6 md:mt-8 space-y-6">
-          <div className="space-y-3.5">
-            <p className="font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-[#D46534]">
-              THE NEIGHBORHOOD CRAFT · SÀI GÒN
+        {/* Lớp 2: Blur sương nhẹ vuốt dần từ đáy lên */}
+        <div
+          aria-hidden="true"
+          className="absolute inset-x-0 bottom-0 h-[26%] min-h-[72px] backdrop-blur-[5px] pointer-events-none"
+          style={{
+            maskImage:
+              'linear-gradient(to top, black 0%, black 35%, transparent 100%)',
+            WebkitMaskImage:
+              'linear-gradient(to top, black 0%, black 35%, transparent 100%)',
+          }}
+        />
+
+        {/* Lớp 3: Gradient nhiều điểm dừng khóa màu tuyệt đối vào nền giấy kem #F5EFE6 */}
+        <div
+          aria-hidden="true"
+          className="absolute inset-x-0 bottom-0 h-[30%] min-h-[84px] pointer-events-none"
+          style={{
+            background:
+              'linear-gradient(to bottom, rgba(245,239,230,0) 0%, rgba(245,239,230,0.35) 45%, rgba(245,239,230,0.82) 78%, #F5EFE6 100%)',
+          }}
+        />
+      </section>
+
+      {/* =====================================================================
+          1B. TIÊU ĐỀ EDITORIAL & THANH TÌM KIẾM NHANH (2 CỘT THOÁNG MẮT)
+      ===================================================================== */}
+      <section className="relative z-10 -mt-4 sm:-mt-6 max-w-6xl mx-auto px-5 sm:px-8 pt-6 pb-12">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-end">
+          {/* Cột trái (6/12): Nhãn editorial + Tiêu đề lớn Playfair Display Terracotta Red + Mô tả */}
+          <div className="lg:col-span-6 space-y-4">
+            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-sans font-semibold text-[10.5px] sm:text-[11px] uppercase tracking-[0.1em] text-[#5E5A54] leading-relaxed">
+              <span className="whitespace-nowrap">SAIGON EDITORIAL</span>
+              <span aria-hidden="true">·</span>
+              <span className="text-[#AD2E24] font-bold whitespace-nowrap">
+                SMALL CORNERS,
+              </span>
+              <span className="text-[#AD2E24] font-bold whitespace-nowrap">
+                TIMELESS STORIES
+              </span>
             </p>
 
-            <h1
-              className="font-display text-3xl sm:text-4xl lg:text-[46px] font-extrabold text-[#25292E] tracking-tight leading-[1.14]"
-              style={{ textWrap: 'balance' }}
-            >
-              Tìm lại những góc nghề bình dị ngay quanh bạn.
+            <h1 className="font-editorial-display text-[2.35rem] sm:text-[3.1rem] lg:text-[3.45rem] font-normal text-[#AD2E24] leading-[1.24] tracking-[-0.02em] text-balance">
+              <RevealText delayMs={40}>
+                Góc Nhỏ <span className="whitespace-nowrap">Sài Gòn</span>,
+              </RevealText>
+              <RevealText delayMs={130} className="italic">
+                Chuyện Nghề Bền Lâu.
+              </RevealText>
             </h1>
 
-            <p className="font-serif-editorial italic text-base sm:text-lg text-[#615D57] leading-relaxed">
-              Hỏng đâu sửa liền — Thợ giỏi gần bên.
+            <p className="font-serif-editorial text-sm sm:text-[15.5px] text-[#5E5A54] leading-relaxed max-w-lg">
+              Bản đồ số &amp; lưu trữ cộng đồng đưa bạn tìm lại những đôi bàn tay
+              sửa giày, may vá, cắt khóa, sửa đồng hồ, balo và sửa xe tận tâm ở
+              từng góc phố quen thuộc.
             </p>
           </div>
 
-          {/* Thanh tìm kiếm trung tâm + GPS + nút Tìm ngay */}
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              handleSearchSubmit();
-            }}
-            className="max-w-2xl mx-auto text-left rounded-2xl bg-white border border-[#E8DFD1] shadow-[0_8px_28px_rgba(37,41,46,0.06)] focus-within:border-[#1B3B82] focus-within:ring-2 focus-within:ring-[#1B3B82]/12 p-2 transition-all"
-          >
-            <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-              <div className="flex items-center gap-2.5 flex-1 min-w-0 pl-2.5 pr-1">
-                <Search className="w-4.5 h-4.5 text-[#1B3B82]/75 shrink-0 pointer-events-none" />
+          {/* Cột phải (6/12): Cụm tìm kiếm song ngữ + Lọc Quận/168 Phường/Xã + Links + GPS */}
+          <div className="lg:col-span-6 space-y-4">
+            <form
+              onSubmit={handleSearchSubmit}
+              className="border border-[#1E1C1A]/24 bg-white/95 p-3.5 space-y-2.5"
+            >
+              <div className="flex items-center gap-2 border-b border-[#1E1C1A]/14 pb-2">
+                <Search className="w-4 h-4 text-[#AD2E24] shrink-0" />
                 <input
-                  type="search"
+                  type="text"
                   value={searchQuery}
                   onChange={(e) => onSearchQueryChange(e.target.value)}
-                  placeholder="VD: hở keo giày, lên lai quần, sửa khóa..."
-                  aria-label="Tìm lỗi hỏng cần sửa"
-                  className="flex-1 min-w-0 h-11 bg-transparent text-sm sm:text-[15px] text-[#25292E] placeholder:text-[#8E877E] focus:outline-none"
+                  placeholder="VD: sửa xe Bình Thạnh, bung đế giày, lên lai quần..."
+                  aria-label="Tìm dịch vụ sửa chữa hoặc tên đường, khu vực"
+                  className="w-full bg-transparent text-sm text-[#1E1C1A] placeholder:text-[#5E5A54]/70 focus:outline-none"
                 />
                 {searchQuery && (
                   <button
                     type="button"
                     onClick={() => onSearchQueryChange('')}
                     aria-label="Xóa từ khóa tìm kiếm"
-                    className="w-7 h-7 rounded-full text-[#615D57] hover:text-[#25292E] hover:bg-[#F7F2E8] flex items-center justify-center shrink-0"
+                    className="p-1 text-[#5E5A54] hover:text-[#1E1C1A]"
                   >
-                    <X className="w-4 h-4" />
+                    <X className="w-3.5 h-3.5" />
                   </button>
                 )}
               </div>
 
-              <div className="flex items-center justify-between sm:justify-end gap-2 pt-1.5 sm:pt-0 border-t sm:border-t-0 sm:border-l border-dashed border-[#E8DFD1] sm:pl-2.5">
-                {gpsStatus === 'locating' ? (
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#F7F2E8] text-xs font-medium text-[#615D57] whitespace-nowrap">
-                    <Loader2 className="w-3.5 h-3.5 animate-spin text-[#D46534]" />
-                    <span>Định vị...</span>
-                  </span>
-                ) : hasRealGps ? (
-                  <button
-                    type="button"
-                    onClick={onRequestGps}
-                    title="Bấm để định vị lại GPS"
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#EDF3EE] text-xs font-semibold text-[#4F6B54] hover:bg-[#4F6B54]/15 whitespace-nowrap transition-colors"
-                  >
-                    <LocateFixed className="w-3.5 h-3.5" />
-                    <span>Gần bạn</span>
-                  </button>
-                ) : (
-                  <div className="inline-flex items-center gap-1.5">
-                    <LocationSelector
-                      mode="filter"
-                      variant="inline"
-                      align="right"
-                      value={selectedDistrict}
-                      onChange={(nextVal) =>
-                        onSelectedDistrictChange(
-                          nextVal as District | 'Tất cả khu vực'
-                        )
-                      }
-                      artisans={visiblePublicArtisans}
-                      onSuggestArtisan={() => onNavigateTab('suggest')}
-                      placeholder="Khu vực"
-                    />
-                    <button
-                      type="button"
-                      onClick={onRequestGps}
-                      title="Bật định vị GPS"
-                      aria-label="Bật định vị GPS"
-                      className="w-9 h-9 rounded-xl text-[#1B3B82] hover:bg-[#EEF2FA] flex items-center justify-center shrink-0 transition-colors"
-                    >
-                      <LocateFixed className="w-4 h-4" />
-                    </button>
-                  </div>
-                )}
+              <div className="flex flex-wrap items-center gap-2">
+                {/* Bộ lọc Quận/Huyện quen thuộc */}
+                <select
+                  value={selectedLegacyDistrict}
+                  onChange={(e) => handleLegacyDistrictChange(e.target.value)}
+                  aria-label="Lọc theo Quận/Huyện TP.HCM"
+                  className="h-9 px-2.5 rounded-none border border-[#1E1C1A]/18 bg-[#F5EFE6] text-xs font-medium text-[#1E1C1A] focus:outline-none focus:border-[#19338A] max-w-[165px]"
+                >
+                  <option value="Tất cả">Tất cả Quận/Huyện</option>
+                  {HCMC_LEGACY_DISTRICTS.map((d) => (
+                    <option key={d.name} value={d.name}>
+                      {d.name}
+                    </option>
+                  ))}
+                </select>
+
+                {/* Bộ lọc 168 Phường / Xã / Đặc khu (tự thu hẹp theo Quận đã chọn) */}
+                <LocationSelector
+                  mode="filter"
+                  variant="inline"
+                  value={selectedDistrict}
+                  onChange={onSelectedDistrictChange}
+                  artisans={artisans}
+                  allowedUnits={allowedUnitsForSelector}
+                  onSuggestArtisan={() => onNavigateTab('suggest')}
+                  placeholder={
+                    selectedLegacyDistrict !== 'Tất cả'
+                      ? `Phường thuộc ${selectedLegacyDistrict}`
+                      : '168 Phường / Xã'
+                  }
+                />
 
                 <button
                   type="submit"
-                  className="min-h-[42px] px-5 py-2 rounded-xl bg-[#D46534] hover:bg-[#BC5326] text-white text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 transition-colors"
+                  className="ml-auto h-9 px-4 bg-[#19338A] hover:bg-[#132257] text-[#F5EFE6] text-xs font-semibold uppercase tracking-[0.12em] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
                 >
-                  Tìm ngay
+                  <span>TÌM THỢ</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               </div>
+            </form>
+
+            {/* Các đường dẫn hành động kiểu tạp chí gạch chân mảnh kèm mũi tên ↳ & GPS */}
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-0.5">
+              <EditorialLink onClick={onOpenFullMap} tone="terracotta">
+                KHÁM PHÁ BẢN ĐỒ THỢ
+              </EditorialLink>
+              <EditorialLink onClick={scrollToDirectory} tone="ink">
+                XEM TẤT CẢ GÓC NGHỀ
+              </EditorialLink>
+              <button
+                type="button"
+                onClick={onRequestGps}
+                className="font-sans font-semibold text-[11px] uppercase tracking-[0.09em] text-[#19338A] hover:text-[#EA652B] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+              >
+                {gpsStatus === 'locating' ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <LocateFixed className="w-3.5 h-3.5" />
+                )}
+                <span>
+                  {userLocation?.source === 'gps' ? 'Đã bật GPS' : 'Tìm quanh tôi'}
+                </span>
+              </button>
             </div>
-          </form>
-
-          {/* 1 dòng tiện ích & chỉ số live tinh gọn */}
-          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-xs sm:text-[13px] text-[#615D57]">
-            <button
-              type="button"
-              onClick={() => setPriceModalOpen(true)}
-              className="inline-flex items-center gap-1.5 font-semibold text-[#615D57] hover:text-[#D46534] transition-colors py-0.5"
-            >
-              <Tag className="w-3.5 h-3.5 text-[#D46534]" />
-              <span>So sánh giá sửa vs mua mới</span>
-            </button>
-
-            <span className="text-[#D9CBB8] select-none" aria-hidden="true">
-              ·
-            </span>
-
-            <button
-              type="button"
-              onClick={onOpenFullMap}
-              className="inline-flex items-center gap-1 font-semibold text-[#1B3B82] hover:text-[#D46534] transition-colors py-0.5"
-            >
-              <span>Mở bản đồ</span>
-              <ArrowUpRight className="w-3.5 h-3.5" />
-            </button>
-
-            <span className="text-[#D9CBB8] select-none" aria-hidden="true">
-              ·
-            </span>
-
-            <span className="inline-flex items-center gap-1">
-              <strong className="font-mono font-bold text-[#1B3B82] tabular-nums">
-                {visiblePublicArtisans.length}
-              </strong>
-              <span>góc thợ đã xác thực</span>
-            </span>
-
-            <span className="text-[#D9CBB8] select-none" aria-hidden="true">
-              ·
-            </span>
-
-            <span className="inline-flex items-center gap-1">
-              <strong className="font-mono font-bold text-[#4F6B54] tabular-nums">
-                {revivedCount}
-              </strong>
-              <span>món đồ hồi sinh</span>
-            </span>
           </div>
         </div>
       </section>
 
-      {/* ============================================================
-          2. DẢI 6 NHÓM NGHỀ SỬA CHỮA — NỀN GIẤY KRAFT ẤM (#EFE7D8/75)
-         ============================================================ */}
+      {/* Đường chỉ đỏ SVG tự vẽ khi cuộn */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 my-2">
+        <RedThreadDivider label="DANH MỤC NGHỀ THỦ CÔNG" />
+      </div>
+
+      {/* =====================================================================
+          2. DẢI NGÀNH NGHỀ THỦ CÔNG (HAIRLINE ARCHITECTURAL GRID 01–07 + SỬA XE)
+      ===================================================================== */}
       <section
-        aria-label="Nhóm nghề sửa chữa"
-        className="mt-14 md:mt-16 bg-[#EFE7D8]/75 border-y border-dashed border-[#D8CBB8] py-10 md:py-12"
+        ref={categorySectionRef}
+        className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10"
       >
-        <div className="max-w-6xl mx-auto px-5 sm:px-8 space-y-4">
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-[#5C554C]">
-              Chọn nhanh theo món đồ cần sửa
+        <RevealUp className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
+          <div>
+            <p className="font-sans font-semibold text-[10.5px] uppercase tracking-[0.1em] text-[#5E5A54]">
+              DANH MỤC SỬA CHỮA QUANH NHÀ
+            </p>
+            <h2 className="mt-1 font-editorial-display text-2xl sm:text-3xl font-semibold text-[#1E1C1A] leading-[1.24] text-balance">
+              Món đồ hỏng hôm nay cần{' '}
+              <span className="relative inline-block text-[#AD2E24] italic">
+                đôi tay nào?
+                <HandDrawnUnderline color="#EA652B" className="mt-0.5" />
+              </span>
             </h2>
-            {selectedCatId && (
+          </div>
+
+          <div className="flex items-center gap-4">
+            <button
+              type="button"
+              onClick={() => setPriceCompareOpen(true)}
+              className="font-sans font-semibold text-[11px] uppercase tracking-[0.09em] text-[#19338A] hover:text-[#EA652B] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+            >
+              <Tag className="w-3.5 h-3.5" />
+              <span>So sánh giá sửa vs mua mới</span>
+            </button>
+            {selectedServiceId && (
               <button
                 type="button"
-                onClick={() => setSelectedCatId(null)}
-                className="text-xs font-semibold text-[#9E3E20] hover:underline"
+                onClick={() => setSelectedServiceId(null)}
+                className="font-sans font-semibold text-[11px] uppercase tracking-[0.09em] text-[#AD2E24] hover:underline whitespace-nowrap"
               >
-                Bỏ chọn
+                Bỏ chọn nghề ✕
               </button>
             )}
           </div>
+        </RevealUp>
 
-          <div className="flex items-center gap-3 overflow-x-auto no-scrollbar pb-1 lg:grid lg:grid-cols-6">
-            {SERVICE_CATEGORY_ITEMS.map((item) => {
-              const isActive = selectedCatId === item.id;
-              const count = categoryCounts[item.id] ?? 0;
-              const Icon = item.Icon;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  aria-pressed={isActive}
-                  onClick={() =>
-                    setSelectedCatId((prev) =>
-                      prev === item.id ? null : item.id
-                    )
-                  }
-                  className={`min-w-[144px] lg:min-w-0 rounded-2xl px-4 py-3.5 text-left border transition-all duration-200 flex items-center lg:flex-col lg:items-start gap-3 shrink-0 ${
-                    isActive
-                      ? 'bg-[#1B3B82] border-[#1B3B82] text-[#F7F2E8] shadow-[0_8px_20px_rgba(27,59,130,0.22)]'
-                      : 'bg-[#FAF6EE] border-[#DFD3C2] text-[#25292E] hover:border-[#D46534]/65 hover:-translate-y-0.5 hover:shadow-xs'
-                  }`}
-                >
+        {/* Lưới Hairline 1px chia cột cân đối trên mọi màn hình (7 nghề bao gồm Sửa xe) */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 border-t border-l border-[#1E1C1A]/16">
+          {SERVICE_CATEGORY_ITEMS.map((item) => {
+            const active = selectedServiceId === item.id;
+            const count = artisans.filter((a) =>
+              artisanMatchesCraftGroup(a, item.groupId)
+            ).length;
+            const isVehicle = item.groupId === 'vehicle';
+
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setSelectedServiceId((prev) =>
+                    prev === item.id ? null : item.id
+                  );
+                  scrollToDirectory();
+                }}
+                className={`group relative text-left p-4 sm:p-5 border-r border-b border-[#1E1C1A]/16 transition-colors duration-200 flex flex-col justify-between min-h-[172px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#19338A] ${
+                  active
+                    ? 'bg-[#19338A] text-[#F5EFE6]'
+                    : 'bg-[#F5EFE6] hover:bg-[#EAE1D3] text-[#1E1C1A]'
+                }`}
+              >
+                <div className="flex items-center justify-start">
                   <span
-                    className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                      isActive
-                        ? 'bg-[#F7F2E8]/15 text-[#F7F2E8]'
-                        : 'bg-[#EFE7D8] text-[#D46534]'
+                    className={`transition-transform duration-200 group-hover:scale-110 ${
+                      active
+                        ? 'text-[#F5EFE6]'
+                        : isVehicle
+                          ? 'text-[#C2410C]'
+                          : 'text-[#1E1C1A]'
                     }`}
                   >
-                    <Icon className="w-4.5 h-4.5" strokeWidth={2} />
+                    <CraftToolLineIcon
+                      groupId={item.groupId}
+                      className="w-7 h-7"
+                    />
                   </span>
-                  <div className="min-w-0">
-                    <p className="text-xs sm:text-[13px] font-bold leading-snug truncate">
-                      {item.label}
-                    </p>
-                    <p
-                      className={`font-mono text-[11px] mt-0.5 tabular-nums ${
-                        isActive ? 'text-[#F7F2E8]/80' : 'text-[#615D57]'
-                      }`}
-                    >
-                      {count} góc thợ
-                    </p>
-                  </div>
+                </div>
+
+                <div className="mt-5">
+                  <h3 className="font-editorial-display text-base font-semibold leading-snug">
+                    {item.label}
+                  </h3>
+                  <p
+                    className={`mt-1.5 text-[11.5px] leading-relaxed line-clamp-2 ${
+                      active ? 'text-[#F5EFE6]/80' : 'text-[#5E5A54]'
+                    }`}
+                  >
+                    {item.description}
+                  </p>
+                </div>
+
+                <div className="mt-3 pt-2 border-t border-current/12 flex items-center justify-between text-[10.5px] font-mono tabular-nums">
+                  <span className={active ? 'text-[#F5EFE6]/85' : 'text-[#5E5A54]'}>
+                    {count} góc thợ
+                  </span>
+                  <span
+                    className={`transition-transform duration-200 group-hover:translate-x-0.5 ${
+                      active ? 'text-[#EA652B]' : 'text-[#AD2E24]'
+                    }`}
+                  >
+                    ↳
+                  </span>
+                </div>
+
+                {/* Đường gạch tay màu #EA652B xuất hiện nhẹ khi hover */}
+                <span
+                  aria-hidden="true"
+                  className={`absolute left-4 right-4 bottom-0 h-[2px] bg-[#EA652B] transition-transform duration-200 origin-left ${
+                    active ? 'scale-x-100' : 'scale-x-0 group-hover:scale-x-100'
+                  }`}
+                />
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* =====================================================================
+          3. DẢI ẤN PHẨM TƯƠNG PHẢN INDIGO × WORKSHOP ORANGE (Cảm hứng Ảnh 3)
+      ===================================================================== */}
+      <section className="w-full bg-[#19338A] text-[#F5EFE6] border-y border-[#132257] my-6">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+            <RevealUp className="lg:col-span-7 space-y-4">
+              <p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-sans font-semibold text-[11px] uppercase tracking-[0.1em] text-[#F5EFE6]/75">
+                <span className="whitespace-nowrap">PRINT EDITION</span>
+                <span aria-hidden="true">·</span>
+                <span className="whitespace-nowrap">SAIGON REPAIR ARCHIVE</span>
+              </p>
+              <h2 className="font-editorial-display text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight leading-[1.22] text-[#EA652B] text-balance">
+                <span className="whitespace-nowrap">SMALL CORNERS,</span>
+                <span className="block italic font-normal text-[#F5EFE6] mt-1 whitespace-nowrap">
+                  Timeless Stories.
+                </span>
+              </h2>
+              <p className="font-serif-editorial text-sm sm:text-base text-[#F5EFE6]/82 max-w-xl leading-relaxed pt-1">
+                Mỗi đôi giày được khâu lại đế, mỗi chiếc áo được lên lai hay bánh
+                xe được vá kịp giờ học là thêm một nhịp cầu giữ gìn sinh kế bền
+                lâu cho những người thợ góc phố{' '}
+                <span className="whitespace-nowrap">Sài Gòn</span>.
+              </p>
+              <div className="pt-2 flex flex-wrap items-center gap-4">
+                <button
+                  type="button"
+                  onClick={onOpenFullMap}
+                  className="min-h-[44px] px-6 py-2.5 bg-[#EA652B] hover:bg-[#C8501D] text-white text-xs font-sans font-bold uppercase tracking-[0.09em] inline-flex items-center gap-2 transition-colors whitespace-nowrap"
+                >
+                  <Compass className="w-4 h-4" />
+                  <span>
+                    Mở Bản Đồ Toàn{' '}
+                    <span className="whitespace-nowrap">TP.HCM</span>
+                  </span>
                 </button>
-              );
-            })}
+                <EditorialLink
+                  onClick={() => onNavigateTab('suggest')}
+                  tone="cream"
+                >
+                  ĐÓNG GÓP GÓC THỢ MỚI
+                </EditorialLink>
+              </div>
+            </RevealUp>
+
+            {/* Cột số liệu thực tế từ Supabase */}
+            <RevealUp
+              delayMs={120}
+              className="lg:col-span-5 grid grid-cols-3 border-t border-l border-[#F5EFE6]/22"
+            >
+              <div className="p-4 sm:p-5 border-r border-b border-[#F5EFE6]/22">
+                <p className="font-editorial-display text-3xl sm:text-4xl font-bold text-[#EA652B] tabular-nums leading-[1.2]">
+                  {artisans.length}
+                </p>
+                <p className="mt-2 font-sans font-semibold text-[10.5px] uppercase tracking-[0.09em] text-[#F5EFE6]/78 leading-snug">
+                  Góc thợ đã ghi nhận
+                </p>
+              </div>
+              <div className="p-4 sm:p-5 border-r border-b border-[#F5EFE6]/22">
+                <p className="font-editorial-display text-3xl sm:text-4xl font-bold text-[#F5EFE6] tabular-nums leading-[1.2]">
+                  {coveredAreasCount}
+                </p>
+                <p className="mt-2 font-sans font-semibold text-[10.5px] uppercase tracking-[0.09em] text-[#F5EFE6]/78 leading-snug">
+                  Phường / Xã phủ sóng
+                </p>
+              </div>
+              <div className="p-4 sm:p-5 border-r border-b border-[#F5EFE6]/22">
+                <p className="font-editorial-display text-3xl sm:text-4xl font-bold text-[#EA652B] tabular-nums leading-[1.2]">
+                  {revivedCount}
+                </p>
+                <p className="mt-2 font-sans font-semibold text-[10.5px] uppercase tracking-[0.09em] text-[#F5EFE6]/78 leading-snug">
+                  Món đồ được hồi sinh
+                </p>
+              </div>
+            </RevealUp>
           </div>
         </div>
       </section>
 
-      <div className="max-w-6xl mx-auto px-5 sm:px-8 pt-14 md:pt-18 pb-14 md:pb-20 space-y-20 md:space-y-24">
-        {/* ============================================================
-            2.5 KHỐI ĐIỂM NHẤN TƯƠNG PHẢN GIỮA TRANG — XANH CHÀM ĐÊM
-           ============================================================ */}
-        <section aria-label="Tác động cộng đồng và so sánh giá sửa đồ">
-          <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#162442] to-[#1B3B82] text-[#F7F2E8] p-3 sm:p-4 shadow-[0_18px_42px_rgba(22,36,66,0.2)]">
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute -top-20 -right-20 w-72 h-72 rounded-full bg-[#D46534]/15 blur-3xl"
-            />
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute -bottom-24 -left-16 w-64 h-64 rounded-full bg-[#D46534]/12 blur-3xl"
-            />
-
-            <div className="relative z-10 rounded-2xl border border-dashed border-[#F7F2E8]/20 px-6 sm:px-10 py-7 sm:py-9 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-              <div className="lg:col-span-6 space-y-3.5">
-                <p className="font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-[#F4A27E]">
-                  Vì sao nên sửa thay vì vứt bỏ?
-                </p>
-                <h2
-                  className="font-display text-2xl sm:text-[28px] font-extrabold text-[#F7F2E8] leading-[1.2] tracking-tight"
-                  style={{ textWrap: 'balance' }}
-                >
-                  Một đường chỉ khéo{' '}
-                  <span className="font-serif-editorial italic font-normal text-[#F7D7C4]">
-                    nối dài tuổi thọ món đồ quen.
-                  </span>
-                </h2>
-                <p className="text-sm text-[#E6DFD3]/82 leading-relaxed max-w-xl">
-                  Sửa đôi giày bung keo hay chiếc balo gãy khóa tại góc thợ gần
-                  nhà giúp bạn tiết kiệm đến 80% chi phí, giảm rác thải đô thị
-                  và tiếp thêm thu nhập cho những đôi tay thủ công Sài Gòn.
-                </p>
-
-                <div className="pt-1 flex flex-wrap items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setPriceModalOpen(true)}
-                    className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#D46534] hover:bg-[#BC5326] text-[#F7F2E8] text-xs sm:text-sm font-bold inline-flex items-center gap-2 transition-colors shadow-sm whitespace-nowrap"
-                  >
-                    <Tag className="w-4 h-4" />
-                    <span>So sánh giá sửa vs mua mới</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onOpenFullMap}
-                    className="min-h-[44px] px-4 py-2.5 rounded-full bg-[#F7F2E8]/10 hover:bg-[#F7F2E8]/18 border border-[#F7F2E8]/25 text-[#F7F2E8] text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
-                  >
-                    <span>Mở bản đồ thợ</span>
-                    <ArrowUpRight className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-
-              <div className="lg:col-span-6 grid grid-cols-3 gap-3 sm:gap-4">
-                <div className="rounded-2xl bg-[#F7F2E8]/[0.07] border border-[#F7F2E8]/12 p-4 sm:p-5 space-y-1">
-                  <p className="font-mono text-2xl sm:text-3xl font-bold text-[#F4A27E] tabular-nums tracking-tight">
-                    {visiblePublicArtisans.length}
-                  </p>
-                  <p className="text-xs font-semibold text-[#F7F2E8]">
-                    Góc thợ thật
-                  </p>
-                  <p className="text-[11px] text-[#E6DFD3]/70 leading-snug">
-                    Khảo sát trực tiếp tại TP.HCM
-                  </p>
-                </div>
-
-                <div className="rounded-2xl bg-[#F7F2E8]/[0.07] border border-[#F7F2E8]/12 p-4 sm:p-5 space-y-1">
-                  <p className="font-mono text-2xl sm:text-3xl font-bold text-[#F4A27E] tabular-nums tracking-tight">
-                    {revivedCount}
-                  </p>
-                  <p className="text-xs font-semibold text-[#F7F2E8]">
-                    Món đồ hồi sinh
-                  </p>
-                  <p className="text-[11px] text-[#E6DFD3]/70 leading-snug">
-                    Cộng đồng đã sửa thành công
-                  </p>
-                </div>
-
-                <div className="rounded-2xl bg-[#F7F2E8]/[0.07] border border-[#F7F2E8]/12 p-4 sm:p-5 space-y-1">
-                  <p className="font-mono text-2xl sm:text-3xl font-bold text-[#F4A27E] tabular-nums tracking-tight">
-                    ~80%
-                  </p>
-                  <p className="text-xs font-semibold text-[#F7F2E8]">
-                    Tiết kiệm chi phí
-                  </p>
-                  <p className="text-[11px] text-[#E6DFD3]/70 leading-snug">
-                    So với mua món mới tương tự
-                  </p>
-                </div>
-              </div>
-            </div>
+      {/* =====================================================================
+          4. DANH BẠ CÔ CHÚ THỢ NỔI BẬT (HAIRLINE DIRECTORY GRID — Cảm hứng Ảnh 2)
+      ===================================================================== */}
+      <section
+        ref={directorySectionRef}
+        className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-12"
+      >
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
+          <div>
+            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-sans text-[10.5px] uppercase tracking-[0.1em] text-[#AD2E24] font-semibold">
+              <span className="whitespace-nowrap">DIRECTORY</span>
+              <span aria-hidden="true">·</span>
+              <span className="whitespace-nowrap">DANH BẠ THỢ GÓC PHỐ</span>
+            </p>
+            <h2 className="mt-1 font-editorial-display text-3xl sm:text-4xl font-semibold text-[#1E1C1A] leading-[1.24] text-balance">
+              Cô chú thợ nổi bật quanh bạn
+            </h2>
           </div>
-        </section>
 
-        {/* ============================================================
-            3. GÓC THỢ GẦN BẠN — TRỞ VỀ NỀN KEM SÁNG #F7F2E8 THOÁNG MẮT
-           ============================================================ */}
-        <section
-          ref={resultsSectionRef}
-          aria-label="Danh sách góc thợ gần bạn"
-          className="scroll-mt-20 space-y-7"
-        >
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-dashed border-[#DFD3C2] pb-4">
-            <div className="space-y-1">
-              <p className="font-mono text-[11px] font-bold uppercase tracking-[0.15em] text-[#D46534]">
-                Khám phá thực tế
-              </p>
-              <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-[#25292E] tracking-tight">
-                {sectionTitle}
-                {!isLoading && !dbError && (
-                  <span className="ml-2 font-mono text-base font-semibold text-[#615D57] tabular-nums">
-                    ({suggestedArtisans.length})
-                  </span>
-                )}
-              </h2>
-            </div>
-
-            {hasActiveFilters ? (
+          <div className="flex flex-wrap items-center gap-3 text-xs text-[#5E5A54]">
+            <span className="font-sans font-medium tabular-nums">
+              Hiển thị <strong className="text-[#1E1C1A]">{rankedResults.length}</strong> góc thợ
+            </span>
+            {hasActiveFilter && (
               <button
                 type="button"
                 onClick={handleResetFilters}
-                className="self-start sm:self-auto text-xs sm:text-sm font-semibold text-[#B93818] hover:underline"
+                className="px-3 py-1.5 border border-[#AD2E24]/40 text-[#AD2E24] hover:bg-[#AD2E24] hover:text-white font-sans font-semibold text-[11px] uppercase tracking-[0.09em] transition-colors"
               >
-                Xóa lọc
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={onOpenFullMap}
-                className="self-start sm:self-auto inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-[#1B3B82] hover:text-[#D46534] transition-colors whitespace-nowrap"
-              >
-                <span>Xem toàn bộ bản đồ</span>
-                <ArrowRight className="w-4 h-4" />
+                Xóa bộ lọc
               </button>
             )}
           </div>
+        </div>
 
-          {isLoading ? (
-            <div className="py-14 rounded-3xl bg-white border border-[#E8DFD1] flex flex-col items-center justify-center gap-2.5 text-[#615D57]">
-              <Loader2 className="w-6 h-6 text-[#1B3B82] animate-spin" />
-              <p className="text-sm font-medium">
-                Đang tải danh sách cô chú thợ...
-              </p>
-            </div>
-          ) : dbError ? (
-            <div
-              role="alert"
-              className="rounded-3xl bg-white border border-[#B93818]/25 p-8 text-center space-y-3"
-            >
-              <WifiOff className="w-7 h-7 text-[#B93818] mx-auto" />
-              <p className="text-sm text-[#7F240E] max-w-md mx-auto leading-relaxed">
-                {dbError}
-              </p>
-              <button
-                type="button"
-                onClick={onRetryLoad}
-                className="min-h-[40px] inline-flex items-center gap-1.5 px-5 py-2 rounded-full bg-[#B93818] hover:bg-[#9C2E13] text-[#F7F2E8] text-xs font-semibold transition-colors"
-              >
-                <RefreshCw className="w-3.5 h-3.5" />
-                <span>Thử tải lại</span>
-              </button>
-            </div>
-          ) : displayedArtisans.length === 0 ? (
-            <div className="rounded-3xl bg-white border border-[#E8DFD1] px-6 py-12 text-center space-y-3.5">
-              <p className="font-display text-lg font-bold text-[#25292E]">
-                Chưa tìm thấy cô chú thợ phù hợp
-              </p>
-              <p className="text-sm text-[#615D57] max-w-md mx-auto">
-                Hãy thử từ khóa ngắn hơn hoặc giới thiệu cho chúng mình một góc
-                thợ quen gần bạn nhé.
-              </p>
-              <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
-                {hasActiveFilters && (
-                  <button
-                    type="button"
-                    onClick={handleResetFilters}
-                    className="min-h-[40px] px-5 py-2 rounded-full bg-[#1B3B82] hover:bg-[#142D66] text-white text-xs sm:text-sm font-bold transition-colors"
-                  >
-                    Xem tất cả
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => onNavigateTab('community')}
-                  className="min-h-[40px] px-5 py-2 rounded-full border border-[#E8DFD1] bg-white text-[#25292E] hover:border-[#D46534] hover:text-[#D46534] text-xs sm:text-sm font-semibold transition-colors"
-                >
-                  Đề xuất góc thợ mới
-                </button>
+        {/* Thông báo nới lỏng thông minh (khi tìm kết hợp VD: "sửa xe quận 7" chưa có) */}
+        {fallbackNotice && (
+          <div className="mb-5 px-4 py-3 border border-[#19338A]/30 bg-[#EEF2FA]/85 text-[#132257] text-xs sm:text-sm flex items-start gap-2.5">
+            <Info className="w-4 h-4 text-[#19338A] shrink-0 mt-0.5" />
+            <span>{fallbackNotice}</span>
+          </div>
+        )}
+
+        {/* Trạng thái lỗi kết nối DB */}
+        {dbError && (
+          <div className="mb-6 p-5 border border-[#AD2E24]/30 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <WifiOff className="w-5 h-5 text-[#AD2E24] shrink-0 mt-0.5" />
+              <div>
+                <p className="font-semibold text-sm text-[#1E1C1A]">
+                  Chưa thể tải dữ liệu trực tuyến
+                </p>
+                <p className="text-xs text-[#5E5A54] mt-0.5">{dbError}</p>
               </div>
             </div>
-          ) : (
-            <>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-7">
-                {displayedArtisans.map(({ artisan, distanceKm }) => {
-                  const isWorking = artisan.status === 'working';
-                  return (
-                    <article
-                      key={artisan.id}
-                      onClick={() => onOpenArtisanProfile(artisan)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          onOpenArtisanProfile(artisan);
-                        }
-                      }}
-                      role="button"
-                      tabIndex={0}
-                      className="group rounded-3xl bg-white border border-[#E8DFD1] hover:border-[#1B3B82]/45 hover:-translate-y-1 hover:shadow-[0_14px_32px_rgba(37,41,46,0.08)] p-5 flex flex-col gap-4 transition-all duration-300 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B3B82]"
-                    >
-                      {/* Ảnh góc nghề 4:3 tôn trọng hidePortrait */}
-                      <div className="relative aspect-[4/3] w-full rounded-2xl overflow-hidden bg-[#EFE8DC]">
+            <button
+              type="button"
+              onClick={onRetryLoad}
+              className="px-4 py-2 bg-[#19338A] text-[#F5EFE6] text-xs font-semibold inline-flex items-center gap-1.5 shrink-0"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>Thử lại</span>
+            </button>
+          </div>
+        )}
+
+        {/* Skeleton Loading / Empty State / Lưới Hairline Directory 1px */}
+        {isLoading ? (
+          <EditorialSkeletonGrid count={6} />
+        ) : displayedResults.length === 0 ? (
+          <EditorialEmptyState
+            onReset={handleResetFilters}
+            secondaryAction={
+              <button
+                type="button"
+                onClick={() => onNavigateTab('suggest')}
+                className="min-h-[42px] px-5 py-2 rounded-full border border-[#1E1C1A]/30 hover:border-[#EA652B] text-[#1E1C1A] hover:text-[#EA652B] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+              >
+                <PlusCircle className="w-3.5 h-3.5" />
+                <span>Gợi ý góc thợ mới</span>
+              </button>
+            }
+          />
+        ) : (
+          <>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 border-t border-l border-[#1E1C1A]/16">
+              {displayedResults.map(({ artisan, distanceKm }) => {
+                const isVerified =
+                  artisan.isVerified !== false && !artisan.isCommunitySuggested;
+                const scaleLabel =
+                  artisan.shopScale === 'tiem-lon' ? 'Tiệm lớn' : 'Góc vỉa hè';
+                const hasRealPhoto = Boolean(
+                  artisan.customImageUrl && !artisan.hidePortrait
+                );
+
+                return (
+                  <article
+                    key={artisan.id}
+                    className="group border-r border-b border-[#1E1C1A]/16 bg-[#F5EFE6] hover:bg-white transition-colors duration-200 flex flex-col justify-between"
+                  >
+                    <div className="p-5 flex-1 flex flex-col">
+                      {/* Header khu vực, mức giá & khoảng cách */}
+                      <div className="flex items-center justify-between gap-2 mb-3 text-[11px] font-mono text-[#5E5A54]">
+                        <span className="text-[#AD2E24] font-semibold truncate">
+                          {artisan.legacyDistrict || artisan.district}
+                        </span>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className="font-semibold text-[#1E1C1A] tabular-nums">
+                            {artisan.minPriceLabel}
+                          </span>
+                          {typeof distanceKm === 'number' && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="text-[#EA652B] font-semibold tabular-nums inline-flex items-center gap-0.5">
+                                <Navigation className="w-3 h-3" />
+                                {formatCompactDistance(distanceKm)}
+                              </span>
+                            </>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Ảnh documentary 4:3 nổi bật (ảnh thật cô chú làm cover nếu có) */}
+                      <button
+                        type="button"
+                        onClick={() => onOpenArtisanProfile(artisan)}
+                        className="block w-full aspect-[4/3] overflow-hidden bg-[#EAE1D3] border border-[#1E1C1A]/12 mb-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#19338A]"
+                      >
                         <ArtisanIllustration
                           variant={artisan.illustrationVariant}
                           customImageUrl={
-                            artisan.hidePortrait
-                              ? undefined
-                              : artisan.customImageUrl
+                            hasRealPhoto ? artisan.customImageUrl : undefined
                           }
-                          alt={`Góc nghề của ${artisan.name}`}
+                          alt={artisan.name}
+                          className="editorial-film-photo group-hover:scale-[1.04]"
                         />
-                        {isWorking && (
-                          <span className="absolute top-3 left-3 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/95 backdrop-blur-xs text-[#4F6B54] font-mono text-[10.5px] font-bold uppercase tracking-wider shadow-xs">
-                            <span className="w-1.5 h-1.5 rounded-full bg-[#4F6B54]" />
-                            Đang mở
+                      </button>
+
+                      {/* Dãy tag viên thuốc viền mảnh đúng tinh thần Ảnh 2 */}
+                      <div className="flex flex-wrap items-center gap-1.5 mb-3">
+                        {artisan.categories.slice(0, 2).map((cat) => (
+                          <span
+                            key={cat}
+                            className={`px-2.5 py-0.5 rounded-full border text-[11px] font-medium ${
+                              cat === 'Sửa xe'
+                                ? 'border-[#C2410C]/55 text-[#C2410C]'
+                                : 'border-[#1E1C1A]/30 text-[#1E1C1A]'
+                            }`}
+                          >
+                            {cat}
+                          </span>
+                        ))}
+                        <span className="px-2.5 py-0.5 rounded-full border border-[#1E1C1A]/24 text-[11px] text-[#5E5A54] inline-flex items-center gap-1">
+                          <Store className="w-2.5 h-2.5" />
+                          {scaleLabel}
+                        </span>
+                        {isVerified && (
+                          <span className="px-2.5 py-0.5 rounded-full border border-[#4F6B54]/45 text-[11px] font-medium text-[#4F6B54] inline-flex items-center gap-1">
+                            <BadgeCheck className="w-3 h-3" />
+                            Đã xác thực
                           </span>
                         )}
                       </div>
 
-                      {/* Thông tin chính */}
-                      <div className="flex-1 flex flex-col gap-2">
-                        <div className="flex items-start justify-between gap-2">
-                          <span className="text-[11.5px] font-semibold text-[#1B3B82] truncate">
-                            {artisan.categories.join(' · ')}
-                          </span>
-                          {distanceKm !== null && (
-                            <span className="font-mono text-[11.5px] font-bold text-[#4F6B54] tabular-nums whitespace-nowrap shrink-0">
-                              {formatCompactDistance(distanceKm)}
-                            </span>
-                          )}
-                        </div>
-
-                        <h3 className="font-display text-lg font-bold text-[#25292E] leading-snug group-hover:text-[#1B3B82] transition-colors line-clamp-2">
+                      {/* Tên cô chú & khu vực */}
+                      <button
+                        type="button"
+                        onClick={() => onOpenArtisanProfile(artisan)}
+                        className="text-left group/title focus-visible:outline-none"
+                      >
+                        <h3 className="font-editorial-display text-xl font-semibold text-[#1E1C1A] leading-snug group-hover/title:text-[#AD2E24] transition-colors">
                           {artisan.name}
                         </h3>
+                      </button>
 
-                        <p className="text-xs sm:text-[13px] text-[#615D57] flex items-start gap-1.5 line-clamp-1">
-                          <MapPin className="w-3.5 h-3.5 text-[#D46534] shrink-0 mt-0.5" />
-                          <span className="truncate">
-                            {artisan.addressLandmark} · {artisan.district}
-                          </span>
+                      <p className="mt-1.5 text-xs text-[#5E5A54] flex items-start gap-1.5 leading-relaxed">
+                        <MapPin className="w-3.5 h-3.5 text-[#AD2E24] shrink-0 mt-0.5" />
+                        <span>
+                          {artisan.addressLandmark} ·{' '}
+                          <strong className="font-medium text-[#1E1C1A]">
+                            {artisan.legacyDistrict
+                              ? `${artisan.district}, ${artisan.legacyDistrict}`
+                              : artisan.district}
+                          </strong>
+                        </span>
+                      </p>
+
+                      {artisan.story && (
+                        <p className="mt-2.5 font-serif-editorial text-[13px] text-[#5E5A54] line-clamp-2 leading-relaxed">
+                          {artisan.story}
                         </p>
+                      )}
+                    </div>
 
-                        {/* Chân thẻ: Giá tham khảo Terracotta & nút Ghim bản đồ */}
-                        <div className="mt-auto pt-3.5 border-t border-dashed border-[#E8DFD1] flex items-center justify-between gap-2">
-                          <span className="font-mono text-sm font-bold text-[#D46534] tabular-nums">
-                            {artisan.minPriceLabel}
-                          </span>
-
-                          <div className="flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onSelectArtisanOnMap(artisan);
-                              }}
-                              title="Xem vị trí trên bản đồ"
-                              aria-label={`Xem ${artisan.name} trên bản đồ`}
-                              className="h-8 px-2.5 rounded-xl bg-[#F7F2E8] hover:bg-[#EEF2FA] text-[#1B3B82] text-xs font-semibold inline-flex items-center gap-1 transition-colors"
-                            >
-                              <MapPin className="w-3.5 h-3.5" />
-                              <span>Bản đồ</span>
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
-
-              {!hasActiveFilters && remainingCount > 0 && (
-                <div className="pt-2 flex justify-center">
-                  <button
-                    type="button"
-                    onClick={onOpenFullMap}
-                    className="min-h-[44px] px-6 py-2.5 rounded-full bg-white hover:bg-[#1B3B82] text-[#25292E] hover:text-[#F7F2E8] border border-[#E8DFD1] hover:border-[#1B3B82] text-xs sm:text-sm font-bold inline-flex items-center gap-2 transition-all shadow-2xs"
-                  >
-                    <span>Khám phá thêm {remainingCount} góc thợ khác</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
-                </div>
-              )}
-            </>
-          )}
-        </section>
-
-        {/* ============================================================
-            4. MINI INTERACTIVE MAP — "QUANH KHU VỰC CỦA BẠN"
-           ============================================================ */}
-        <section
-          aria-label="Bản đồ thu gọn quanh khu vực của bạn"
-          className="rounded-3xl bg-white/80 border border-[#E8DFD1] p-6 md:p-10 shadow-[0_10px_30px_rgba(37,41,46,0.04)]"
-        >
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-            <div className="lg:col-span-5 space-y-5">
-              <div className="space-y-2.5">
-                <p className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-[#1B3B82]">
-                  Bản đồ tương tác
-                </p>
-                <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-[#25292E] tracking-tight leading-snug">
-                  Quanh khu vực của bạn
-                </h2>
-                <p className="text-sm sm:text-[15px] text-[#615D57] leading-relaxed">
-                  Mỗi chấm nhỏ trên bản đồ là một góc nghề thật tại TP.HCM đã
-                  được đội ngũ khảo sát thực địa, ghi nhận mốc đường và khung
-                  giờ rõ ràng. Bấm trực tiếp vào ghim để xem vị trí chi tiết.
-                </p>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-3">
-                <button
-                  type="button"
-                  onClick={onOpenFullMap}
-                  className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#1B3B82] hover:bg-[#142D66] text-[#F7F2E8] text-xs sm:text-sm font-bold inline-flex items-center gap-2 transition-colors"
-                >
-                  <Compass className="w-4 h-4" />
-                  <span>Mở bản đồ đầy đủ</span>
-                </button>
-
-                {!hasRealGps && (
-                  <button
-                    type="button"
-                    onClick={onRequestGps}
-                    className="min-h-[44px] px-4 py-2.5 rounded-full bg-[#F7F2E8] hover:bg-[#EFE7D8] border border-[#E8DFD1] text-[#25292E] text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-colors"
-                  >
-                    <LocateFixed className="w-4 h-4 text-[#D46534]" />
-                    <span>Định vị gần tôi</span>
-                  </button>
-                )}
-              </div>
+                    {/* Thanh thao tác chân ô tách vạch 1px chia đôi gọn gàng: xem câu chuyện | chỉ đường */}
+                    <div className="grid grid-cols-2 border-t border-[#1E1C1A]/16 font-mono text-[11px] uppercase tracking-[0.1em]">
+                      <button
+                        type="button"
+                        onClick={() => onOpenArtisanProfile(artisan)}
+                        className="py-3 px-3 text-center font-semibold text-[#1E1C1A] hover:bg-[#EAE1D3] hover:text-[#AD2E24] border-r border-[#1E1C1A]/16 transition-colors whitespace-nowrap"
+                      >
+                        xem câu chuyện
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onSelectArtisanOnMap(artisan)}
+                        className="py-3 px-3 text-center font-semibold text-[#19338A] hover:bg-[#19338A] hover:text-[#F5EFE6] transition-colors whitespace-nowrap"
+                      >
+                        chỉ đường ↳
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
             </div>
 
-            <div className="lg:col-span-7">
+            {rankedResults.length > 6 && (
+              <div className="mt-7 flex justify-center">
+                <button
+                  type="button"
+                  onClick={() => setShowAllDirectory((prev) => !prev)}
+                  className="min-h-[44px] px-6 py-2.5 border border-[#1E1C1A]/30 hover:border-[#19338A] hover:bg-[#19338A] hover:text-[#F5EFE6] text-xs font-sans font-semibold uppercase tracking-[0.09em] transition-colors"
+                >
+                  {showAllDirectory
+                    ? 'Thu gọn danh sách'
+                    : `Xem thêm ${rankedResults.length - 6} góc thợ khác`}
+                </button>
+              </div>
+            )}
+          </>
+        )}
+      </section>
+
+      {/* =====================================================================
+          5. BẢN ĐỒ THU GỌN QUANH KHU VỰC CỦA BẠN + BẢN TIN NỔI BẬT
+      ===================================================================== */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-8 space-y-12">
+        <div className="border-t border-[#1E1C1A]/16 pt-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          <div className="lg:col-span-5 space-y-4">
+            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-sans text-[10.5px] uppercase tracking-[0.1em] text-[#AD2E24] font-semibold">
+              <span className="whitespace-nowrap">FIELD MAP</span>
+              <span aria-hidden="true">·</span>
+              <span className="whitespace-nowrap">BẢN ĐỒ THỰC ĐỊA</span>
+            </p>
+            <h2 className="font-editorial-display text-2xl sm:text-3xl font-semibold text-[#1E1C1A] leading-[1.24] text-balance">
+              Định vị nhanh các góc thợ quanh khu vực của bạn
+            </h2>
+            <p className="font-serif-editorial text-sm text-[#5E5A54] leading-relaxed">
+              Chấm đỏ định vị vị trí của bạn, ghim huy hiệu phân màu theo từng
+              nghề — hỗ trợ vẽ lộ trình ngắn nhất, đọc chỉ đường tiếng Việt và
+              gợi ý tuyến xe buýt sinh viên.
+            </p>
+            <div className="pt-2 flex flex-wrap items-center gap-5">
+              <EditorialLink onClick={onOpenFullMap} tone="indigo">
+                MỞ BẢN ĐỒ TƯƠNG TÁC
+              </EditorialLink>
+              <EditorialLink onClick={onRequestGps} tone="terracotta">
+                BẬT ĐỊNH VỊ GPS
+              </EditorialLink>
+            </div>
+          </div>
+
+          <div className="lg:col-span-7">
+            <div className="border border-[#1E1C1A]/18 p-2 bg-[#EAE1D3]/45">
               <HomeMiniMap
-                artisans={visiblePublicArtisans}
+                artisans={rankedResults.map((r) => r.artisan)}
                 userLocation={userLocation}
                 onSelectArtisan={onSelectArtisanOnMap}
               />
             </div>
           </div>
-        </section>
+        </div>
 
-        {/* ============================================================
-            5. CHUYỆN NGHỀ GÓC PHỐ (2 CỘT EDITORIAL STORIES)
-           ============================================================ */}
-        {editorialStories.length > 0 && (
-          <section aria-label="Chuyện nghề nổi bật" className="space-y-7">
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-dashed border-[#DFD3C2] pb-4">
-              <div className="space-y-1">
-                <p className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-[#B93818]">
-                  Bản tin &amp; Ký sự
+        {/* Chuyện Nghề / Bản tin mới nhất (nếu có bài viết) */}
+        {publishedArticles.length > 0 && (
+          <div className="border-t border-[#1E1C1A]/16 pt-10">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
+              <div>
+                <p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-sans font-semibold text-[10.5px] uppercase tracking-[0.1em] text-[#5E5A54]">
+                  <span className="whitespace-nowrap">JOURNAL</span>
+                  <span aria-hidden="true">·</span>
+                  <span className="whitespace-nowrap">BẢN TIN &amp; PHÓNG SỰ</span>
                 </p>
-                <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-[#25292E] tracking-tight">
-                  Chuyện nghề bên góc đường
+                <h2 className="mt-1 font-editorial-display text-2xl sm:text-3xl font-semibold text-[#1E1C1A] leading-[1.24] text-balance">
+                  Chuyện nghề trên từng góc phố
                 </h2>
               </div>
-
-              <button
-                type="button"
+              <EditorialLink
                 onClick={() => onNavigateTab('news')}
-                className="self-start sm:self-auto inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-[#1B3B82] hover:text-[#D46534] transition-colors whitespace-nowrap"
+                tone="terracotta"
               >
-                <span>Đọc thêm tại Bản tin</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
+                XEM TẤT CẢ BÀI VIẾT
+              </EditorialLink>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-7">
-              {editorialStories.map((story) => (
-                <article
-                  key={`${story.kind}-${story.id}`}
-                  onClick={() => {
-                    if (story.kind === 'article') {
-                      onOpenArticle(story.article.id);
-                    } else {
-                      onOpenArtisanProfile(story.artisan);
-                    }
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      if (story.kind === 'article') {
-                        onOpenArticle(story.article.id);
-                      } else {
-                        onOpenArtisanProfile(story.artisan);
-                      }
-                    }
-                  }}
-                  role="button"
-                  tabIndex={0}
-                  className="group rounded-3xl bg-white border border-[#E8DFD1] hover:border-[#1B3B82]/45 hover:-translate-y-0.5 hover:shadow-[0_12px_28px_rgba(37,41,46,0.07)] overflow-hidden flex flex-col transition-all duration-300 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B3B82]"
-                >
-                  <div className="aspect-[16/9] w-full bg-[#EFE8DC] overflow-hidden">
-                    {story.imageUrl ? (
-                      <img
-                        src={story.imageUrl}
-                        alt={story.title}
-                        referrerPolicy="no-referrer"
-                        loading="lazy"
-                        className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
-                      />
-                    ) : story.kind === 'artisan' ? (
-                      <ArtisanIllustration
-                        variant={story.artisan.illustrationVariant}
-                        alt={story.title}
-                      />
-                    ) : (
-                      <div className="w-full h-full bg-gradient-to-br from-[#F7F2E8] to-[#E8DFD1] flex items-center justify-center text-[#1B3B82]/50 font-serif-editorial italic text-sm px-6 text-center">
-                        Góc Thợ Quanh Ta · Chuyện nghề Sài Gòn
+            <div className="grid grid-cols-1 md:grid-cols-3 border-t border-l border-[#1E1C1A]/16">
+              {publishedArticles.map((article) => {
+                const safeImg = sanitizeImageSrc(article.imageUrl);
+                return (
+                  <button
+                    key={article.id}
+                    type="button"
+                    onClick={() => onOpenArticle(article.id)}
+                    className="group text-left p-5 border-r border-b border-[#1E1C1A]/16 bg-[#F5EFE6] hover:bg-white transition-colors flex flex-col justify-between"
+                  >
+                    <div>
+                      <div className="flex items-center justify-between text-[10.5px] font-mono text-[#5E5A54] mb-3">
+                        <span className="text-[#AD2E24] font-semibold">
+                          {article.category}
+                        </span>
+                        <time className="tabular-nums">{article.publishedAt}</time>
                       </div>
-                    )}
-                  </div>
-
-                  <div className="p-6 flex-1 flex flex-col gap-3">
-                    <div className="flex items-center gap-2 font-mono text-[11px] text-[#615D57]">
-                      <span className="font-bold text-[#D46534] uppercase">
-                        {story.kicker}
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span>{story.date}</span>
+                      {safeImg && (
+                        <div className="aspect-[16/10] w-full overflow-hidden bg-[#EAE1D3] border border-[#1E1C1A]/12 mb-3.5">
+                          <img
+                            src={safeImg}
+                            alt={article.title}
+                            loading="lazy"
+                            decoding="async"
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover editorial-film-photo group-hover:scale-105"
+                          />
+                        </div>
+                      )}
+                      <h3 className="font-editorial-display text-lg font-semibold text-[#1E1C1A] leading-snug group-hover:text-[#19338A] transition-colors line-clamp-2">
+                        {article.title}
+                      </h3>
+                      {article.subtitle && (
+                        <p className="mt-1.5 font-serif-editorial text-xs text-[#5E5A54] line-clamp-2 leading-relaxed">
+                          {article.subtitle}
+                        </p>
+                      )}
                     </div>
-
-                    <h3 className="font-serif-editorial text-xl font-semibold text-[#25292E] leading-snug group-hover:text-[#1B3B82] transition-colors line-clamp-2">
-                      {story.title}
-                    </h3>
-
-                    {story.excerpt && (
-                      <p className="font-serif-editorial italic text-sm text-[#615D57] leading-relaxed line-clamp-2">
-                        &ldquo;{story.excerpt}&rdquo;
-                      </p>
-                    )}
-
-                    <div className="mt-auto pt-3 border-t border-dashed border-[#E8DFD1] flex justify-end">
-                      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#1B3B82] group-hover:text-[#D46534] transition-colors">
-                        <span>Đọc câu chuyện</span>
-                        <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
-                      </span>
-                    </div>
-                  </div>
-                </article>
-              ))}
-            </div>
-          </section>
-        )}
-
-        {/* ============================================================
-            6. COMPACT CTA BAND (XANH RÊU TRẦM TÁCH NHỊP KHỎI FOOTER XANH CHÀM)
-           ============================================================ */}
-        <section aria-label="Đồng hành cùng bản đồ">
-          <div className="rounded-3xl bg-gradient-to-br from-[#23382B] to-[#2F4A38] text-[#F7F2E8] p-3 sm:p-4 shadow-[0_16px_40px_rgba(35,56,43,0.18)]">
-            <div className="rounded-2xl border border-dashed border-[#F7F2E8]/24 px-6 sm:px-10 py-8 sm:py-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-              <div className="space-y-2 max-w-2xl">
-                <p className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-[#E9C496]">
-                  Cùng giữ lại những góc nghề quen
-                </p>
-                <h2
-                  className="font-display text-xl sm:text-2xl font-extrabold text-[#F7F2E8] leading-snug"
-                  style={{ textWrap: 'balance' }}
-                >
-                  Biết một cô chú thợ lành nghề gần nhà? Góp một chấm nhỏ để bản
-                  đồ cộng đồng thêm đủ đầy.
-                </h2>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-3 shrink-0">
-                <button
-                  type="button"
-                  onClick={onOpenFullMap}
-                  className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#FAF6EE] text-[#23382B] hover:bg-[#EFE7D8] text-xs sm:text-sm font-bold inline-flex items-center gap-2 transition-colors whitespace-nowrap"
-                >
-                  <Compass className="w-4 h-4" />
-                  <span>Khám phá bản đồ thợ</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => onNavigateTab('community')}
-                  className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#D46534] hover:bg-[#BC5326] text-[#F7F2E8] text-xs sm:text-sm font-bold inline-flex items-center gap-2 transition-colors whitespace-nowrap"
-                >
-                  <PlusCircle className="w-4 h-4" />
-                  <span>Đề xuất góc thợ mới</span>
-                </button>
-              </div>
+                    <span className="mt-4 inline-flex items-center gap-1 font-mono text-[11px] uppercase tracking-[0.12em] text-[#AD2E24] font-semibold">
+                      Đọc bài viết ↳
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </div>
-        </section>
-      </div>
+        )}
+      </section>
 
       <PriceComparisonModal
-        isOpen={priceModalOpen}
-        onClose={() => setPriceModalOpen(false)}
+        isOpen={priceCompareOpen}
+        onClose={() => setPriceCompareOpen(false)}
       />
     </div>
   );
