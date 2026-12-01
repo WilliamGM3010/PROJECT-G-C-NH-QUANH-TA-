@@ -228,11 +228,11 @@ export function SiteFooter({
                 )}
               </li>
               {onReplayIntro && (
-                <li className="pt-0.5">
+                <li className="hidden md:block pt-0.5">
                   <button
                     type="button"
                     onClick={onReplayIntro}
-                    className="inline-flex items-center gap-1.5 text-xs font-medium text-[#F5EFE6]/72 hover:text-[#EA652B] transition-colors"
+                    className="hidden md:inline-flex items-center gap-1.5 text-xs font-medium text-[#F5EFE6]/72 hover:text-[#EA652B] transition-colors"
                   >
                     <RotateCcw className="w-3.5 h-3.5 shrink-0" />
                     <span>Xem lại mở màn</span>

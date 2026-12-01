@@ -145,6 +145,7 @@ import { CraftsmanProfileView } from './components/CraftsmanProfileView';
 import { EditorialEmptyState } from './components/editorial/CraftDecor';
 import {
   EditorialShopPreloader,
+  isMobilePreloaderViewport,
   shouldAutoPlayEditorialIntro,
 } from './components/editorial/EditorialShopPreloader';
 import { HomeDiscoveryView } from './components/HomeDiscoveryView';
@@ -2385,6 +2386,7 @@ export default function App() {
   }, [navigateToTab, loadPublicArtisans]);
 
   const handleReplayIntro = useCallback(() => {
+    if (isMobilePreloaderViewport()) return;
     navigateToTab('home', { artisanId: null });
     setIntroState((prev) => ({ open: true, key: prev.key + 1 }));
   }, [navigateToTab]);

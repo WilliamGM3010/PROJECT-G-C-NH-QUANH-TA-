@@ -964,7 +964,7 @@ export function AdminDashboard({
               type="button"
               onClick={onReplayIntro}
               title="Phát lại màn hình mở màn Saigon Editorial"
-              className="min-h-[38px] px-3 py-1.5 rounded-full border border-[#AD2E24]/25 bg-[#F5EFE6] hover:bg-[#EAE1D3] text-xs font-semibold text-[#AD2E24] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+              className="hidden md:inline-flex min-h-[38px] px-3 py-1.5 rounded-full border border-[#AD2E24]/25 bg-[#F5EFE6] hover:bg-[#EAE1D3] text-xs font-semibold text-[#AD2E24] items-center gap-1.5 transition-colors whitespace-nowrap"
             >
               <RotateCcw className="w-3.5 h-3.5 shrink-0" />
               <span className="hidden lg:inline">Xem lại mở màn</span>

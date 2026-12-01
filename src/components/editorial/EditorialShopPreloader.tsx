@@ -16,14 +16,27 @@ interface EditorialShopPreloaderProps {
   onComplete: () => void;
 }
 
+export const MOBILE_PRELOADER_MEDIA_QUERY = '(max-width: 767px)';
+
+export function isMobilePreloaderViewport(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.matchMedia(MOBILE_PRELOADER_MEDIA_QUERY).matches;
+  } catch {
+    return window.innerWidth < 768;
+  }
+}
+
 /**
  * Kiểm tra điều kiện tự động phát màn mở màn khi người dùng lần đầu vào web:
+ * - Tắt hoàn toàn trên điện thoại (< 768px) để không nháy hình, không khóa cuộn
  * - Chỉ chạy 1 lần / phiên (sessionStorage 'gtqt_intro_seen')
  * - Tự động bỏ qua nếu truy cập trực tiếp /thuyet-trinh hoặc /quan-tri
  * - Tôn trọng prefers-reduced-motion: reduce
  */
 export function shouldAutoPlayEditorialIntro(): boolean {
   if (typeof window === 'undefined') return false;
+  if (isMobilePreloaderViewport()) return false;
 
   try {
     const pathname = (window.location.pathname || '/').toLowerCase();
@@ -1184,6 +1197,8 @@ function PublishedVintageStamp() {
 export function EditorialShopPreloader({
   onComplete,
 }: EditorialShopPreloaderProps) {
+  // Kiểm tra đồng bộ ngay lần render đầu tiên: nếu là điện thoại (< 768px) thì dừng ngay, không nháy hình, không chạy timer, không khóa cuộn
+  const [isDone, setIsDone] = useState<boolean>(() => isMobilePreloaderViewport());
   const [stage, setStage] = useState<PreloaderStage>(1);
   const [isExitingNow, setIsExitingNow] = useState(false);
   const slotRef = useRef<HTMLDivElement | null>(null);
@@ -1196,6 +1211,7 @@ export function EditorialShopPreloader({
   const finishIntro = useCallback(() => {
     if (completedRef.current) return;
     completedRef.current = true;
+    setIsDone(true);
     markEditorialIntroSeen();
     onComplete();
   }, [onComplete]);
@@ -1208,8 +1224,18 @@ export function EditorialShopPreloader({
     }, 260);
   }, [finishIntro]);
 
-  // Khóa cuộn body trong suốt thời gian màn mở màn đang chạy
+  // Nếu khởi tạo trên điện thoại (< 768px), thông báo hoàn tất để cha gỡ component sạch sẽ
   useEffect(() => {
+    if (isDone && !completedRef.current) {
+      completedRef.current = true;
+      onComplete();
+    }
+  }, [isDone, onComplete]);
+
+  // Khóa cuộn body & theo dõi co trình duyệt xuống < 768px giữa chừng (chỉ chạy khi đang hiển thị trên >= 768px)
+  useEffect(() => {
+    if (isDone) return;
+
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
 
@@ -1220,11 +1246,34 @@ export function EditorialShopPreloader({
     };
     window.addEventListener('keydown', handleKeyDown);
 
+    const mediaQuery = window.matchMedia?.(MOBILE_PRELOADER_MEDIA_QUERY);
+    const handleViewportChange = (event?: MediaQueryListEvent) => {
+      const isNowMobile = event ? event.matches : isMobilePreloaderViewport();
+      if (isNowMobile) {
+        finishIntro();
+      }
+    };
+
+    if (mediaQuery) {
+      if (typeof mediaQuery.addEventListener === 'function') {
+        mediaQuery.addEventListener('change', handleViewportChange);
+      } else if (typeof mediaQuery.addListener === 'function') {
+        mediaQuery.addListener(handleViewportChange);
+      }
+    }
+
     return () => {
       document.body.style.overflow = previousOverflow;
       window.removeEventListener('keydown', handleKeyDown);
+      if (mediaQuery) {
+        if (typeof mediaQuery.removeEventListener === 'function') {
+          mediaQuery.removeEventListener('change', handleViewportChange);
+        } else if (typeof mediaQuery.removeListener === 'function') {
+          mediaQuery.removeListener(handleViewportChange);
+        }
+      }
     };
-  }, [handleSkip]);
+  }, [isDone, handleSkip, finishIntro]);
 
   // Tính toán chính xác transform từ vị trí ô tranh trên trang báo -> phủ trọn màn hình (Stages 1 -> 3)
   const measureSlotToViewport = useCallback(() => {
@@ -1239,7 +1288,6 @@ export function EditorialShopPreloader({
     const dx = vw / 2 - (rect.left + rect.width / 2);
     const dy = vh / 2 - (rect.top + rect.height / 2);
 
-    // Trên desktop landscape: phủ trọn 100% khung nhìn; trên mobile portrait: phủ trọn chiều ngang để thấy đủ 3 cửa & xe
     const isPortrait = vh > vw * 1.05;
     const scale = isPortrait
       ? (vw / rect.width) * 1.02
@@ -1252,16 +1300,17 @@ export function EditorialShopPreloader({
   }, []);
 
   useLayoutEffect(() => {
+    if (isDone) return;
     measureSlotToViewport();
     window.addEventListener('resize', measureSlotToViewport);
     return () => {
       window.removeEventListener('resize', measureSlotToViewport);
     };
-  }, [measureSlotToViewport]);
+  }, [isDone, measureSlotToViewport]);
 
-  // Lịch trình 6 chặng chuẩn xác 5200ms
+  // Lịch trình 6 chặng chuẩn xác 5200ms (tuyệt đối không chạy timer nếu isDone === true)
   useEffect(() => {
-    if (isExitingNow) return;
+    if (isDone || isExitingNow) return;
 
     const timers: number[] = [
       window.setTimeout(() => setStage(2), 1100),
@@ -1275,7 +1324,11 @@ export function EditorialShopPreloader({
     return () => {
       timers.forEach((id) => window.clearTimeout(id));
     };
-  }, [finishIntro, isExitingNow]);
+  }, [isDone, finishIntro, isExitingNow]);
+
+  if (isDone) {
+    return null;
+  }
 
   const isFrozen = stage >= 3;
   const isWatercolor = stage >= 3;
