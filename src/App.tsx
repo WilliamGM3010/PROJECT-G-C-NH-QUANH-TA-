@@ -70,7 +70,6 @@ import type {
 import {
   artisanMatchesLegacyDistrict,
   getUnitsForLegacyDistrict,
-  HCMC_LEGACY_DISTRICTS,
 } from './data/hcmcDistrictMapping';
 import {
   buildArtisanDeepLink,
@@ -144,8 +143,15 @@ import { BusSuggestionBox } from './components/BusSuggestionBox';
 import { CommunityView } from './components/CommunityView';
 import { CraftsmanProfileView } from './components/CraftsmanProfileView';
 import { EditorialEmptyState } from './components/editorial/CraftDecor';
+import {
+  EditorialShopPreloader,
+  shouldAutoPlayEditorialIntro,
+} from './components/editorial/EditorialShopPreloader';
 import { HomeDiscoveryView } from './components/HomeDiscoveryView';
-import { LocationSelector } from './components/LocationSelector';
+import {
+  LegacyDistrictSelector,
+  LocationSelector,
+} from './components/LocationSelector';
 import { QrDirectionsModal, StatusReportModal } from './components/Modals';
 import {
   DesktopNavbar,
@@ -348,6 +354,12 @@ export default function App() {
   const [isAdminView, setIsAdminView] = useState<boolean>(initialRoute.isAdmin);
   const [adminSection, setAdminSection] = useState<AdminSectionRoute>(
     initialRoute.adminSection ?? 'dashboard'
+  );
+  const [introState, setIntroState] = useState<{ open: boolean; key: number }>(
+    () => ({
+      open: shouldAutoPlayEditorialIntro(),
+      key: 1,
+    })
   );
   const adminAuthPromptedRef = useRef<boolean>(false);
   const [badgeModalOpen, setBadgeModalOpen] = useState(false);
@@ -2372,6 +2384,15 @@ export default function App() {
     }
   }, [navigateToTab, loadPublicArtisans]);
 
+  const handleReplayIntro = useCallback(() => {
+    navigateToTab('home', { artisanId: null });
+    setIntroState((prev) => ({ open: true, key: prev.key + 1 }));
+  }, [navigateToTab]);
+
+  const handleCompleteIntro = useCallback(() => {
+    setIntroState((prev) => (prev.open ? { ...prev, open: false } : prev));
+  }, []);
+
   // Nút "Nạp 6 dữ liệu mẫu vào Database" khi bảng artisans trên Supabase đang trống
   const handleSeedInitialArtisans = useCallback(async () => {
     if (
@@ -3222,6 +3243,7 @@ export default function App() {
             }
             onDeleteArticle={(id) => handleDeleteArticle(id)}
             onExitToMap={handleExitAdminToMap}
+            onReplayIntro={handleReplayIntro}
             onLogout={handleLogout}
             onSaveArtisan={(artisan, pendingId) => {
               void handleSaveArtisan(artisan, pendingId);
@@ -3685,48 +3707,28 @@ export default function App() {
                   );
                 })}
 
-                {/* Dropdown Quận / TP cũ (23 khu vực TP.HCM) */}
-                <label className="relative shrink-0 inline-flex items-center">
-                  <span className="sr-only">Lọc theo Quận hoặc TP cũ</span>
-                  <select
-                    value={selectedLegacyDistrict}
-                    onChange={(e) => {
-                      const nextLegacy = e.target.value;
-                      setSelectedLegacyDistrict(nextLegacy);
-                      setSelectedDistrict('Tất cả khu vực');
-                    }}
-                    aria-label="Lọc theo Quận / TP cũ"
-                    className={`h-9 rounded-full pl-3.5 pr-7 text-xs md:text-sm font-medium border shadow-xs appearance-none cursor-pointer focus:outline-none transition-colors ${
-                      selectedLegacyDistrict !== 'Tất cả'
-                        ? 'bg-[#19338A] border-[#19338A] text-white'
-                        : 'bg-[#FAF6EF] border-[#1E1C1A]/20 text-[#1E1C1A] hover:border-[#1E1C1A]/60'
-                    }`}
-                  >
-                    <option value="Tất cả" className="text-[#1E1C1A] bg-white">
-                      Quận / TP cũ
-                    </option>
-                    {HCMC_LEGACY_DISTRICTS.map((districtMeta) => (
-                      <option
-                        key={districtMeta.name}
-                        value={districtMeta.name}
-                        className="text-[#1E1C1A] bg-white"
-                      >
-                        {districtMeta.name}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown
-                    className={`w-3.5 h-3.5 pointer-events-none absolute right-2.5 ${
-                      selectedLegacyDistrict !== 'Tất cả'
-                        ? 'text-white'
-                        : 'text-[#5C564F]'
-                    }`}
-                  />
-                </label>
+                {/* Bộ lọc Quận / Huyện đang có góc thợ */}
+                <LegacyDistrictSelector
+                  onlyActive={true}
+                  variant="pill"
+                  value={selectedLegacyDistrict}
+                  onChange={(nextLegacy) => {
+                    setSelectedLegacyDistrict(nextLegacy);
+                    if (selectedDistrict !== 'Tất cả khu vực' && nextLegacy !== 'Tất cả') {
+                      const units = getUnitsForLegacyDistrict(nextLegacy);
+                      if (!units.includes(selectedDistrict)) {
+                        setSelectedDistrict('Tất cả khu vực');
+                      }
+                    }
+                  }}
+                  artisans={publicArtisans}
+                  placeholder="Tất cả khu vực"
+                />
 
-                {/* Combobox chọn Phường / Xã / Đặc khu (168 đơn vị TP.HCM) */}
+                {/* Combobox chọn Phường / Xã đang có góc thợ (tự thu hẹp theo Quận đã chọn) */}
                 <LocationSelector
                   mode="filter"
+                  onlyActive={true}
                   variant="pill"
                   value={selectedDistrict}
                   allowedUnits={allowedDistrictUnits}
@@ -3738,7 +3740,7 @@ export default function App() {
                   placeholder={
                     selectedLegacyDistrict !== 'Tất cả'
                       ? 'Phường / Xã thuộc quận'
-                      : 'Phường / Xã (168)'
+                      : 'Phường / Xã'
                   }
                 />
 
@@ -4585,6 +4587,7 @@ export default function App() {
           onNavigate={handleNavigateTab}
           onOpenAuth={() => openAuthModal()}
           onOpenAdmin={handleOpenAdmin}
+          onReplayIntro={handleReplayIntro}
         />
       )}
 
@@ -4692,6 +4695,14 @@ export default function App() {
         activeTab={activeTab}
         isAdminView={isAdminView}
       />
+
+      {/* Màn hình mở màn 6 chặng Saigon Editorial (chạy 1 lần / phiên hoặc khi bấm Xem lại mở màn) */}
+      {introState.open && (
+        <EditorialShopPreloader
+          key={introState.key}
+          onComplete={handleCompleteIntro}
+        />
+      )}
     </>
   );
 }

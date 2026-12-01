@@ -34,6 +34,7 @@ import {
   QrCode,
   Recycle,
   RefreshCw,
+  RotateCcw,
   Save,
   Search,
   Shield,
@@ -185,6 +186,7 @@ interface AdminDashboardProps {
   onChangeAdminSection?: (section: AdminSectionRoute) => void;
   onNavigateAppTab?: (tab: AppTab) => void;
   onOpenSampleArtisan?: () => void;
+  onReplayIntro?: () => void;
 }
 
 const REPORT_STATUS_LABEL: Record<
@@ -274,6 +276,7 @@ export function AdminDashboard({
   onChangeAdminSection,
   onNavigateAppTab,
   onOpenSampleArtisan,
+  onReplayIntro,
 }: AdminDashboardProps) {
   const [activeTab, setActiveTab] = useState<AdminTabId>(
     adminSection === 'features' ? 'features' : 'overview'
@@ -953,6 +956,18 @@ export function AdminDashboard({
                 className={`w-3.5 h-3.5 ${isLoadingAdminData ? 'animate-spin' : ''}`}
               />
               <span className="hidden md:inline">Đồng bộ</span>
+            </button>
+          )}
+
+          {onReplayIntro && (
+            <button
+              type="button"
+              onClick={onReplayIntro}
+              title="Phát lại màn hình mở màn Saigon Editorial"
+              className="min-h-[38px] px-3 py-1.5 rounded-full border border-[#AD2E24]/25 bg-[#F5EFE6] hover:bg-[#EAE1D3] text-xs font-semibold text-[#AD2E24] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+            >
+              <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden lg:inline">Xem lại mở màn</span>
             </button>
           )}
 

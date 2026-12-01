@@ -598,6 +598,7 @@ export function AdminArtisanFormModal({
                 </label>
                 <LocationSelector
                   mode="input"
+                  onlyActive={false}
                   variant="form"
                   value={district}
                   onChange={(val) => handleDistrictChange(val)}

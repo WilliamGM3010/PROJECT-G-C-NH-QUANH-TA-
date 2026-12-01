@@ -400,6 +400,7 @@ export function SuggestArtisanView({
                     <LocationSelector
                       id="artisan-district"
                       mode="input"
+                      onlyActive={false}
                       variant="form"
                       value={district}
                       onChange={(val) => setDistrict(val)}

@@ -19,7 +19,6 @@ import {
 import {
   artisanMatchesLegacyDistrict,
   getUnitsForLegacyDistrict,
-  HCMC_LEGACY_DISTRICTS,
 } from '../data/hcmcDistrictMapping';
 import { GTQT_COVER_SRC } from '../data/team';
 import type {
@@ -51,7 +50,10 @@ import {
   RevealUp,
 } from './editorial/MotionPrimitives';
 import { HomeMiniMap } from './HomeMiniMap';
-import { LocationSelector } from './LocationSelector';
+import {
+  LegacyDistrictSelector,
+  LocationSelector,
+} from './LocationSelector';
 import { PriceComparisonModal } from './PriceComparisonModal';
 
 interface ServiceCategoryItem {
@@ -368,24 +370,20 @@ export function HomeDiscoveryView({
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                {/* Bộ lọc Quận/Huyện quen thuộc */}
-                <select
+                {/* Bộ lọc Quận/Huyện quen thuộc (chỉ hiển thị quận đang có góc thợ) */}
+                <LegacyDistrictSelector
+                  onlyActive={true}
+                  variant="inline"
                   value={selectedLegacyDistrict}
-                  onChange={(e) => handleLegacyDistrictChange(e.target.value)}
-                  aria-label="Lọc theo Quận/Huyện TP.HCM"
-                  className="h-9 px-2.5 rounded-none border border-[#1E1C1A]/18 bg-[#F5EFE6] text-xs font-medium text-[#1E1C1A] focus:outline-none focus:border-[#19338A] max-w-[165px]"
-                >
-                  <option value="Tất cả">Tất cả Quận/Huyện</option>
-                  {HCMC_LEGACY_DISTRICTS.map((d) => (
-                    <option key={d.name} value={d.name}>
-                      {d.name}
-                    </option>
-                  ))}
-                </select>
+                  onChange={handleLegacyDistrictChange}
+                  artisans={artisans}
+                  placeholder="Tất cả khu vực"
+                />
 
-                {/* Bộ lọc 168 Phường / Xã / Đặc khu (tự thu hẹp theo Quận đã chọn) */}
+                {/* Bộ lọc Phường / Xã đang có góc thợ (tự thu hẹp theo Quận đã chọn) */}
                 <LocationSelector
                   mode="filter"
+                  onlyActive={true}
                   variant="inline"
                   value={selectedDistrict}
                   onChange={onSelectedDistrictChange}
@@ -395,7 +393,7 @@ export function HomeDiscoveryView({
                   placeholder={
                     selectedLegacyDistrict !== 'Tất cả'
                       ? `Phường thuộc ${selectedLegacyDistrict}`
-                      : '168 Phường / Xã'
+                      : 'Phường / Xã'
                   }
                 />
 

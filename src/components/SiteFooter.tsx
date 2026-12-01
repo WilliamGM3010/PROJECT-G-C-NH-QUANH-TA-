@@ -1,4 +1,4 @@
-import { ArrowUpRight, Lock, Mail, ShieldCheck } from 'lucide-react';
+import { ArrowUpRight, Lock, Mail, RotateCcw, ShieldCheck } from 'lucide-react';
 import { GTQT_LOGO_SRC, PROJECT_CONTACT_EMAIL } from '../data/team';
 import type { AdminAccount, AppTab } from '../types/artisan';
 import { canAccessAdminDashboard } from '../utils/storage';
@@ -10,6 +10,7 @@ interface SiteFooterProps {
   onNavigate: (tab: AppTab) => void;
   onOpenAuth: () => void;
   onOpenAdmin: () => void;
+  onReplayIntro?: () => void;
 }
 
 /**
@@ -24,6 +25,7 @@ export function SiteFooter({
   onNavigate,
   onOpenAuth,
   onOpenAdmin,
+  onReplayIntro,
 }: SiteFooterProps) {
   const canManage = currentUser
     ? canAccessAdminDashboard(currentUser.role)
@@ -225,6 +227,18 @@ export function SiteFooter({
                   </button>
                 )}
               </li>
+              {onReplayIntro && (
+                <li className="pt-0.5">
+                  <button
+                    type="button"
+                    onClick={onReplayIntro}
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-[#F5EFE6]/72 hover:text-[#EA652B] transition-colors"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                    <span>Xem lại mở màn</span>
+                  </button>
+                </li>
+              )}
             </ul>
 
             <p className="mt-4 pt-3 border-t border-dashed border-[#F5EFE6]/18 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-sans font-semibold uppercase tracking-[0.09em] text-[#F5EFE6]/68">

@@ -481,6 +481,64 @@ export function artisanMatchesLegacyDistrict(
   return false;
 }
 
+/**
+ * Xác định 1 Quận/Huyện đại diện duy nhất của một góc thợ để thống kê số lượng chính xác (tránh đếm trùng).
+ */
+export function getPrimaryLegacyDistrictForArtisan(
+  artisan: Pick<Artisan, 'district' | 'legacyDistrict' | 'addressLandmark'>
+): string {
+  if (artisan.legacyDistrict) {
+    const byExplicit = LEGACY_BY_NAME.get(normalizeKey(artisan.legacyDistrict));
+    if (byExplicit) return byExplicit.name;
+  }
+
+  const byDistrictField = getLegacyDistrictForUnit(artisan.district);
+  if (byDistrictField) return byDistrictField;
+
+  for (const meta of HCMC_LEGACY_DISTRICTS) {
+    if (artisanMatchesLegacyDistrict(artisan, meta.name)) {
+      return meta.name;
+    }
+  }
+
+  return '';
+}
+
+export interface LegacyDistrictCountItem {
+  name: string;
+  count: number;
+  meta: LegacyDistrictMeta;
+}
+
+/**
+ * Quét danh sách góc thợ đang hoạt động để tính số lượng thợ theo từng Quận/Huyện.
+ * Chỉ trả về các Quận/Huyện có ít nhất 1 góc thợ (count > 0), sắp xếp giảm dần theo số thợ.
+ */
+export function getActiveLegacyDistrictCounts(
+  artisans: ReadonlyArray<Pick<Artisan, 'district' | 'legacyDistrict' | 'addressLandmark'>>
+): LegacyDistrictCountItem[] {
+  const counts = new Map<string, number>();
+
+  for (const artisan of artisans) {
+    const primaryName = getPrimaryLegacyDistrictForArtisan(artisan);
+    if (!primaryName) continue;
+    counts.set(primaryName, (counts.get(primaryName) ?? 0) + 1);
+  }
+
+  const activeItems: LegacyDistrictCountItem[] = [];
+  for (const meta of HCMC_LEGACY_DISTRICTS) {
+    const count = counts.get(meta.name) ?? 0;
+    if (count > 0) {
+      activeItems.push({ name: meta.name, count, meta });
+    }
+  }
+
+  return activeItems.sort((a, b) => {
+    if (b.count !== a.count) return b.count - a.count;
+    return a.name.localeCompare(b.name, 'vi');
+  });
+}
+
 export interface DetectedLocationIntent {
   legacyDistrictName?: string;
   matchedUnit?: string;

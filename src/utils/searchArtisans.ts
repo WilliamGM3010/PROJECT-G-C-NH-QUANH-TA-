@@ -1016,7 +1016,7 @@ export function searchArtisansWithFallback(
       const locName = detectedLocationLabel || parsed.locationIntent.matchedPhrase;
       return {
         results: sortRankedResults(serviceOnlyResults, true, true, false),
-        fallbackNotice: `Chưa có góc thợ đúng nghề này tại ${locName} — đang hiển thị các góc thợ gần nhất.`,
+        fallbackNotice: `Khu vực ${locName} đang được cập nhật dữ liệu — đang gợi ý các góc thợ phù hợp ở những khu vực hiện có.`,
         detectedLocationLabel,
       };
     }
@@ -1040,6 +1040,23 @@ export function searchArtisansWithFallback(
         detectedLocationLabel,
       };
     }
+  }
+
+  // Fallback 1B: Người dùng gõ tên 1 Quận/Phường hiện chưa có góc thợ nào (VD: "quận 7", "gò vấp")
+  if (parsed.locationIntent && artisans.length > 0) {
+    const locName = detectedLocationLabel || parsed.locationIntent.matchedPhrase;
+    const nearbyExisting: RankedArtisanResult[] = artisans.map((artisan) => ({
+      artisan,
+      score: 40,
+      distanceKm: userCoords
+        ? calculateDistanceKm(userCoords, artisan.coordinates)
+        : null,
+    }));
+    return {
+      results: sortRankedResults(nearbyExisting, false, true, true),
+      fallbackNotice: `Khu vực ${locName} đang được cập nhật — mời bạn tham khảo các góc thợ hiện có gần nhất.`,
+      detectedLocationLabel,
+    };
   }
 
   // Fallback 2: Nới lỏng theo bất kỳ từ khóa có nghĩa nào dài >= 2 ký tự (tránh 0 kết quả vì thừa 1–2 từ)

@@ -25,7 +25,7 @@ export interface TeamMember {
 
 export const GTQT_LOGO_SRC = '/assets/aistudio/Avatar_43e0d175.png';
 
-export const GTQT_COVER_SRC = '/assets/aistudio/_nh_b_a_a384079e.png';
+export const GTQT_COVER_SRC = '/assets/aistudio/cover-gtqt_85c1f3c4.gif';
 
 export const FTU_LOGO_SRC = '/assets/aistudio/FTU_logo_2020.svg_da31367b.png';
 
