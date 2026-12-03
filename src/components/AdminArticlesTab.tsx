@@ -25,6 +25,7 @@ import type {
   ArticleStatus,
   Artisan,
 } from '../types/artisan';
+import { resolveArticleRelatedArtisan } from '../utils/artisanHelpers';
 import { sanitizeImageSrc } from '../utils/richText';
 import {
   AdminArticleEditorModal,
@@ -101,12 +102,6 @@ export function AdminArticlesTab({
       return true;
     });
   }, [articles, statusFilter, searchQuery]);
-
-  const artisanNameMap = useMemo(() => {
-    const map = new Map<string, Artisan>();
-    artisans.forEach((a) => map.set(a.id, a));
-    return map;
-  }, [artisans]);
 
   const openCreateNew = () => {
     setEditorSeed({
@@ -317,9 +312,8 @@ export function AdminArticlesTab({
         <div className="space-y-3">
           {filteredArticles.map((article) => {
             const safeThumb = sanitizeImageSrc(article.imageUrl);
-            const linkedArtisan = article.relatedArtisanId
-              ? artisanNameMap.get(article.relatedArtisanId)
-              : null;
+            const { artisan: linkedArtisan, isAutoMatched } =
+              resolveArticleRelatedArtisan(article, artisans);
 
             return (
               <div
@@ -396,7 +390,8 @@ export function AdminArticlesTab({
                     )}
                     {linkedArtisan && (
                       <span className="text-[#1B3B82]">
-                        Nhân vật: <strong>{linkedArtisan.name}</strong>
+                        Liên kết: <strong>{linkedArtisan.name}</strong>
+                        {isAutoMatched ? ' (tự nhận diện)' : ''}
                       </span>
                     )}
                   </div>
@@ -619,9 +614,7 @@ export function AdminArticlesTab({
               <ArticleDetailView
                 article={previewArticle}
                 relatedArtisan={
-                  previewArticle.relatedArtisanId
-                    ? artisanNameMap.get(previewArticle.relatedArtisanId) ?? null
-                    : null
+                  resolveArticleRelatedArtisan(previewArticle, artisans).artisan
                 }
                 isPreview
               />

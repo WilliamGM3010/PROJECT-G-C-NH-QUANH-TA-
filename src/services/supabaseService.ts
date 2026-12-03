@@ -200,6 +200,7 @@ const OPTIONAL_ARTISAN_COLUMNS = [
   'verified_at',
   'bus_routes',
   'community_confirm_count',
+  'phone',
 ] as const;
 
 function isMissingColumnError(err: unknown): boolean {
@@ -412,6 +413,12 @@ export function rowToPendingSuggestion(row: UnknownRow): PendingSuggestion {
     story: String(row.story ?? ''),
     paymentMethod,
     parkingInfo,
+    phone:
+      typeof row.phone === 'string' && row.phone.trim()
+        ? row.phone.trim()
+        : typeof row.phone_number === 'string' && row.phone_number.trim()
+          ? row.phone_number.trim()
+          : undefined,
     customImageUrl: safeImageUrl(row.custom_image_url ?? row.customImageUrl),
     submittedBy: String(row.submitted_by ?? row.submittedBy ?? 'Cộng đồng'),
     submittedAt: String(
@@ -456,6 +463,7 @@ export function artisanToRow(
     is_hidden: Boolean(artisan.isHidden),
     illustration_variant: artisan.illustrationVariant,
     custom_image_url: artisan.customImageUrl ?? null,
+    phone: artisan.phone?.trim() || null,
     kudos: artisan.kudos,
     praises: artisan.praises,
     revived_count: artisan.revivedCount ?? 0,
@@ -510,6 +518,7 @@ export function pendingSuggestionToRow(
     is_hidden: false,
     illustration_variant: mapCategoryToIllustration(primaryCat),
     custom_image_url: suggestion.customImageUrl ?? null,
+    phone: suggestion.phone?.trim() || null,
     kudos: { sturdy: 0, studentPrice: 0, fast: 0, friendly: 0 },
     praises: [],
     revived_count: 0,
@@ -716,6 +725,7 @@ export async function upsertApprovedArtisanDb(
       isVerified: finalArtisan.isVerified,
       verifiedAt: finalArtisan.verifiedAt,
       busRoutes: finalArtisan.busRoutes,
+      phone: finalArtisan.phone,
     };
   }
 
@@ -1387,14 +1397,29 @@ export async function upsertArticleDb(article: Article): Promise<Article> {
   }
 
   const row = articleToDbRow(article);
-  const { data, error } = await supabase
+  const firstAttempt = await supabase
     .from('articles')
     .upsert(row, { onConflict: 'id' })
     .select('*')
     .single();
 
-  if (error) throw error;
-  return rowToArticle((data ?? row) as UnknownRow);
+  if (firstAttempt.error && isMissingColumnError(firstAttempt.error)) {
+    const { related_artisan_id: _omittedRelatedArtisanId, ...safeRow } = row;
+    void _omittedRelatedArtisanId;
+    const retry = await supabase
+      .from('articles')
+      .upsert(safeRow, { onConflict: 'id' })
+      .select('*')
+      .single();
+    if (retry.error) throw retry.error;
+    return {
+      ...rowToArticle((retry.data ?? row) as UnknownRow),
+      relatedArtisanId: article.relatedArtisanId,
+    };
+  }
+
+  if (firstAttempt.error) throw firstAttempt.error;
+  return rowToArticle((firstAttempt.data ?? row) as UnknownRow);
 }
 
 export async function updateArticleStatusDb(

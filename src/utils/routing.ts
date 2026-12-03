@@ -71,7 +71,7 @@ export function buildRouteUrl(options: {
     case 'explore': {
       const artisanId = options.artisanId?.trim();
       if (artisanId) {
-        return `${ROUTE_PATHS.explore}?tho=${encodeURIComponent(artisanId)}`;
+        return `${ROUTE_PATHS.explore}?artisanId=${encodeURIComponent(artisanId)}`;
       }
       return ROUTE_PATHS.explore;
     }
@@ -110,18 +110,22 @@ export function parseAppRoute(
     pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname || '/';
   const lowerPath = cleanedPath.toLowerCase();
   const params = new URLSearchParams(search);
-  const thoParam = params.get('tho')?.trim() || null;
+  const artisanQueryParam =
+    params.get('artisanId')?.trim() || params.get('tho')?.trim() || null;
 
-  // Trang chủ `/` (giữ tương thích ngược nếu link chia sẻ cũ có dạng `/?tho=<id>`)
+  // Trang chủ `/` (giữ tương thích ngược nếu link chia sẻ cũ có dạng `/?tho=<id>` hoặc `/?artisanId=<id>`)
   if (lowerPath === '' || lowerPath === '/') {
-    if (thoParam) {
+    if (artisanQueryParam) {
       return {
         isAdmin: false,
         tab: 'explore',
-        artisanId: thoParam,
+        artisanId: artisanQueryParam,
         articleKey: null,
         shouldCanonicalize: true,
-        canonicalUrl: buildRouteUrl({ tab: 'explore', artisanId: thoParam }),
+        canonicalUrl: buildRouteUrl({
+          tab: 'explore',
+          artisanId: artisanQueryParam,
+        }),
       };
     }
     return {
@@ -134,16 +138,16 @@ export function parseAppRoute(
     };
   }
 
-  // Bản đồ `/ban-do` (kèm query `?tho=<artisan_id>` nếu có)
+  // Bản đồ `/ban-do` (kèm query `?artisanId=<id>` hoặc tương thích ngược `?tho=<id>`)
   if (lowerPath === ROUTE_PATHS.explore) {
     const canonicalUrl = buildRouteUrl({
       tab: 'explore',
-      artisanId: thoParam,
+      artisanId: artisanQueryParam,
     });
     return {
       isAdmin: false,
       tab: 'explore',
-      artisanId: thoParam,
+      artisanId: artisanQueryParam,
       articleKey: null,
       shouldCanonicalize: `${pathname}${search}` !== canonicalUrl,
       canonicalUrl,

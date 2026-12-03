@@ -350,15 +350,15 @@ export const ArtisanMap = memo(function ArtisanMap({
     });
   }, [artisans, selectedArtisan, hoveredArtisanId]);
 
-  // Căn tâm khi chọn một người thợ (nếu chưa có lộ trình đang fitBounds)
+  // Căn tâm mượt (zoom ~16) khi chọn một người thợ hoặc mở từ /ban-do?artisanId=...
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !selectedArtisan || routeInfo) return;
 
     map.flyTo(
       [selectedArtisan.coordinates.lat, selectedArtisan.coordinates.lng],
-      Math.max(map.getZoom(), 15),
-      { duration: 0.5 }
+      Math.max(map.getZoom(), 16),
+      { duration: 0.65 }
     );
   }, [selectedArtisan, routeInfo]);
 

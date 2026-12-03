@@ -5,15 +5,21 @@ import {
   BadgeCheck,
   Banknote,
   Building2,
+  Check,
   CheckCircle2,
   Clock,
+  Copy,
   CreditCard,
+  Download,
   ExternalLink,
   EyeOff,
   Flag,
   Footprints,
   Heart,
+  Link2,
+  Loader2,
   MapPin,
+  Maximize2,
   Navigation,
   ParkingCircle,
   Phone,
@@ -26,6 +32,7 @@ import {
   Volume2,
   VolumeX,
   Wrench,
+  X,
 } from 'lucide-react';
 import { getLegacyDistrictForUnit } from '../data/hcmcDistrictMapping';
 import type {
@@ -35,6 +42,13 @@ import type {
   TravelMode,
   UserLocation,
 } from '../types/artisan';
+import {
+  buildArtisanProfileUrl,
+  buildArtisanQrImageUrl,
+  cleanPhoneForTel,
+  downloadArtisanQrCard,
+  formatVietnamesePhone,
+} from '../utils/artisanHelpers';
 import {
   buildGoogleMapsDirectionsUrl,
   formatDistanceWithPrefix,
@@ -117,6 +131,10 @@ export function CraftsmanProfileView({
   const [priceModalOpen, setPriceModalOpen] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [hasConfirmedHere, setHasConfirmedHere] = useState(false);
+  const [copiedPhone, setCopiedPhone] = useState(false);
+  const [copiedShopLink, setCopiedShopLink] = useState(false);
+  const [qrZoomOpen, setQrZoomOpen] = useState(false);
+  const [isDownloadingQr, setIsDownloadingQr] = useState(false);
 
   const statusInfo = getStatusDisplay(artisan.status);
   const gmapsMotorbikeUrl = buildGoogleMapsDirectionsUrl(
@@ -139,14 +157,71 @@ export function CraftsmanProfileView({
   const hasRealCover = Boolean(artisan.customImageUrl && !artisan.hidePortrait);
   const primaryCategory = artisan.categories[0] ?? 'Sửa giày dép';
 
+  const cleanPhone = cleanPhoneForTel(artisan.phone);
+  const formattedPhone = formatVietnamesePhone(artisan.phone);
+  const shopUrl = buildArtisanProfileUrl(artisan.id);
+  const qrThumbUrl = buildArtisanQrImageUrl(shopUrl, 240);
+  const qrZoomUrl = buildArtisanQrImageUrl(shopUrl, 360);
+
   useEffect(() => {
     setHasConfirmedHere(false);
     setIsSpeaking(false);
+    setCopiedPhone(false);
+    setCopiedShopLink(false);
+    setQrZoomOpen(false);
     stopVietnameseSpeech();
     return () => {
       stopVietnameseSpeech();
     };
   }, [artisan.id]);
+
+  const handleCopyPhone = async () => {
+    if (!formattedPhone) return;
+    try {
+      await navigator.clipboard.writeText(cleanPhone || formattedPhone);
+    } catch {
+      const textarea = document.createElement('textarea');
+      textarea.value = cleanPhone || formattedPhone;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+    }
+    setCopiedPhone(true);
+    window.setTimeout(() => setCopiedPhone(false), 2000);
+  };
+
+  const handleCopyShopLink = async () => {
+    try {
+      await navigator.clipboard.writeText(shopUrl);
+    } catch {
+      const textarea = document.createElement('textarea');
+      textarea.value = shopUrl;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+    }
+    setCopiedShopLink(true);
+    window.setTimeout(() => setCopiedShopLink(false), 2000);
+  };
+
+  const handleDownloadQr = async () => {
+    if (isDownloadingQr) return;
+    setIsDownloadingQr(true);
+    try {
+      await downloadArtisanQrCard(artisan);
+    } catch {
+      // Nếu trình duyệt chặn fetch CORS thì mở modal phóng to để lưu/quét trực tiếp
+      setQrZoomOpen(true);
+    } finally {
+      setIsDownloadingQr(false);
+    }
+  };
 
   const handleToggleVoice = () => {
     if (isSpeaking) {
@@ -364,6 +439,58 @@ export function CraftsmanProfileView({
                   </span>
                 </div>
               </div>
+
+              {/* Thông tin số điện thoại liên hệ */}
+              <div className="border-t border-dashed border-[#1E1C1A]/18 pt-3.5">
+                {cleanPhone ? (
+                  <div className="flex flex-wrap items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <Phone className="w-4 h-4 text-[#AD2E24] shrink-0" />
+                      <div className="min-w-0">
+                        <p className="font-sans text-[10px] font-bold uppercase tracking-[0.09em] text-[#5A544C]">
+                          Số điện thoại liên hệ
+                        </p>
+                        <a
+                          href={`tel:${cleanPhone}`}
+                          className="font-sans text-[15px] font-bold text-[#1E1C1A] hover:text-[#AD2E24] tabular-nums tracking-wide transition-colors"
+                        >
+                          {formattedPhone}
+                        </a>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyPhone()}
+                      className={`min-h-[34px] px-3 py-1 rounded-full border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                        copiedPhone
+                          ? 'bg-[#4F6B54] border-[#4F6B54] text-[#F5EFE6]'
+                          : 'bg-[#F5EFE6] border-[#1E1C1A]/20 text-[#1E1C1A] hover:border-[#19338A] hover:text-[#19338A]'
+                      }`}
+                    >
+                      {copiedPhone ? (
+                        <>
+                          <Check className="w-3.5 h-3.5" />
+                          <span>Đã chép ✓</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3.5 h-3.5" />
+                          <span>Sao chép SĐT</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                ) : (
+                  <p className="font-serif-editorial italic text-xs sm:text-[13px] text-[#5A544C] leading-relaxed flex items-start gap-2">
+                    <Phone className="w-3.5 h-3.5 text-[#5A544C]/60 shrink-0 mt-0.5" />
+                    <span>
+                      Cô chú không dùng số điện thoại — bạn ghé trực tiếp góc
+                      tiệm theo giờ mở cửa nhé.
+                    </span>
+                  </p>
+                )}
+              </div>
             </div>
 
             {/* Cụm nút hành động chỉ đường, gọi điện & đọc giọng nói */}
@@ -377,6 +504,25 @@ export function CraftsmanProfileView({
                 <span>Chỉ đường Google Maps</span>
                 <ExternalLink className="w-4 h-4 shrink-0" />
               </a>
+
+              {cleanPhone ? (
+                <a
+                  href={`tel:${cleanPhone}`}
+                  className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#AD2E24] hover:bg-[#8E231B] text-[#F5EFE6] text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
+                >
+                  <Phone className="w-4 h-4 shrink-0" />
+                  <span>Gọi ngay</span>
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onOpenOnMap(artisan)}
+                  className="min-h-[44px] px-4 py-2.5 rounded-full bg-[#19338A] hover:bg-[#132257] text-[#F5EFE6] text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+                >
+                  <MapPin className="w-4 h-4 shrink-0" />
+                  <span>Mở bản đồ</span>
+                </button>
+              )}
 
               <a
                 href={gmapsWalkUrl}
@@ -413,32 +559,13 @@ export function CraftsmanProfileView({
                 </button>
               )}
 
-              {artisan.phone ? (
-                <a
-                  href={`tel:${artisan.phone.replace(/\s+/g, '')}`}
-                  className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#19338A] hover:bg-[#132257] text-[#F5EFE6] text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
-                >
-                  <Phone className="w-4 h-4 shrink-0" />
-                  <span>Gọi điện</span>
-                </a>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => onOpenOnMap(artisan)}
-                  className="min-h-[44px] px-4 py-2.5 rounded-full bg-[#19338A] hover:bg-[#132257] text-[#F5EFE6] text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
-                >
-                  <MapPin className="w-4 h-4 shrink-0" />
-                  <span>Mở bản đồ</span>
-                </button>
-              )}
-
               <button
                 type="button"
                 onClick={() => onOpenQr(artisan)}
                 className="hidden sm:inline-flex min-h-[44px] px-4 py-2.5 rounded-full border border-[#1E1C1A]/20 bg-transparent hover:border-[#1E1C1A] text-[#1E1C1A] text-xs font-semibold items-center gap-1.5 transition-colors whitespace-nowrap"
               >
                 <QrCode className="w-4 h-4" />
-                <span>Mã QR</span>
+                <span>QR Chỉ đường</span>
               </button>
             </div>
 
@@ -525,8 +652,8 @@ export function CraftsmanProfileView({
             </div>
           </div>
 
-          {/* Cột phải (5 cột): Ảnh góc nghề Documentary (tràn khung) */}
-          <div className="lg:col-span-5">
+          {/* Cột phải (5 cột): Ảnh góc nghề Documentary + Thẻ Mã QR Góc Thợ */}
+          <div className="lg:col-span-5 space-y-5">
             <figure className="space-y-2.5">
               <div className="border border-[#1E1C1A]/20 bg-[#FAF6EF] p-2">
                 <RevealImage className="aspect-[4/5] sm:aspect-[4/3] lg:aspect-[4/5] w-full overflow-hidden bg-[#EAE1D3]">
@@ -559,6 +686,101 @@ export function CraftsmanProfileView({
                 </figcaption>
               )}
             </figure>
+
+            {/* THẺ MÃ QR RIÊNG CỦA TIỆM SỬA — Ấn phẩm vintage hairline 1px */}
+            <aside
+              aria-label="Thẻ mã QR góc thợ"
+              className="border border-[#1E1C1A]/20 bg-[#F5EFE6] p-4 sm:p-5 space-y-4"
+            >
+              <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-dashed border-[#1E1C1A]/20">
+                <span className="inline-flex items-center gap-1.5 font-sans text-[10.5px] font-bold uppercase tracking-[0.1em] text-[#19338A]">
+                  <QrCode className="w-3.5 h-3.5 text-[#AD2E24]" />
+                  <span>Thẻ mã QR góc thợ</span>
+                </span>
+                <span className="font-sans text-[10px] font-semibold uppercase tracking-[0.08em] text-[#5A544C]">
+                  SÀI GÒN
+                </span>
+              </div>
+
+              <div className="flex items-center gap-4">
+                <button
+                  type="button"
+                  onClick={() => setQrZoomOpen(true)}
+                  aria-label="Phóng to mã QR của tiệm"
+                  className="w-24 h-24 sm:w-28 sm:h-28 shrink-0 border border-[#19338A]/25 bg-[#F5EFE6] p-1.5 hover:border-[#EA652B] transition-colors cursor-zoom-in"
+                >
+                  <img
+                    src={qrThumbUrl}
+                    alt={`Mã QR mở hồ sơ ${artisan.name}`}
+                    width={240}
+                    height={240}
+                    loading="lazy"
+                    className="w-full h-full object-contain block"
+                  />
+                </button>
+
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <h2 className="font-editorial-display text-base font-bold text-[#1E1C1A] leading-snug line-clamp-2">
+                    {artisan.name}
+                  </h2>
+                  <p className="font-serif-editorial italic text-xs text-[#5A544C] leading-relaxed">
+                    Quét mã để mở nhanh hồ sơ &amp; chỉ đường tới tiệm
+                  </p>
+                  {formattedPhone && (
+                    <p className="font-sans text-xs font-bold text-[#AD2E24] tabular-nums">
+                      {formattedPhone}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <div className="pt-3 border-t border-[#1E1C1A]/14 grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setQrZoomOpen(true)}
+                  className="min-h-[38px] px-3 py-1.5 rounded-full border border-[#19338A]/35 bg-[#FAF6EF] hover:bg-[#19338A] text-[#19338A] hover:text-[#F5EFE6] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+                >
+                  <Maximize2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>Phóng to QR</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={isDownloadingQr}
+                  onClick={() => void handleDownloadQr()}
+                  className="min-h-[38px] px-3 py-1.5 rounded-full bg-[#19338A] hover:bg-[#132257] disabled:opacity-60 text-[#F5EFE6] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+                >
+                  {isDownloadingQr ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                  ) : (
+                    <Download className="w-3.5 h-3.5 shrink-0" />
+                  )}
+                  <span>{isDownloadingQr ? 'Đang tạo...' : 'Tải ảnh QR'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => void handleCopyShopLink()}
+                  className={`col-span-2 min-h-[36px] px-3 py-1.5 rounded-full border text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
+                    copiedShopLink
+                      ? 'bg-[#4F6B54] border-[#4F6B54] text-[#F5EFE6]'
+                      : 'border-[#1E1C1A]/20 bg-transparent hover:border-[#AD2E24] text-[#5A544C] hover:text-[#AD2E24]'
+                  }`}
+                >
+                  {copiedShopLink ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 shrink-0" />
+                      <span>Đã chép link tiệm ✓</span>
+                    </>
+                  ) : (
+                    <>
+                      <Link2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>Chép link tiệm</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </aside>
           </div>
         </section>
 
@@ -718,13 +940,13 @@ export function CraftsmanProfileView({
             </button>
           )}
 
-          {artisan.phone ? (
+          {cleanPhone ? (
             <a
-              href={`tel:${artisan.phone.replace(/\s+/g, '')}`}
-              className="min-h-[42px] px-4 py-2 rounded-full bg-[#19338A] text-[#F5EFE6] text-xs font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
+              href={`tel:${cleanPhone}`}
+              className="min-h-[42px] px-4 py-2 rounded-full bg-[#AD2E24] text-[#F5EFE6] text-xs font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
             >
               <Phone className="w-3.5 h-3.5" />
-              <span>Gọi</span>
+              <span>Gọi ngay</span>
             </a>
           ) : (
             <button
@@ -738,6 +960,108 @@ export function CraftsmanProfileView({
           )}
         </div>
       </div>
+
+      {/* Modal Phóng to Mã QR Góc Thợ */}
+      {qrZoomOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Mã QR của ${artisan.name}`}
+          onClick={() => setQrZoomOpen(false)}
+          className="fixed inset-0 z-[1200] bg-[#132257]/68 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md bg-[#F5EFE6] text-[#1E1C1A] border border-[#1E1C1A]/25 shadow-2xl p-6 sm:p-7 space-y-5 relative"
+          >
+            <button
+              type="button"
+              onClick={() => setQrZoomOpen(false)}
+              aria-label="Đóng cửa sổ mã QR"
+              className="absolute top-4 right-4 w-9 h-9 rounded-full border border-[#1E1C1A]/18 bg-[#FAF6EF] hover:bg-[#19338A] text-[#1E1C1A] hover:text-[#F5EFE6] flex items-center justify-center transition-colors"
+            >
+              <X className="w-4 h-4" />
+            </button>
+
+            <div className="text-center space-y-1 pr-6">
+              <p className="font-sans text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#AD2E24]">
+                GÓC THỢ QUANH TA · MÃ QR HỒ SƠ
+              </p>
+              <h3 className="font-editorial-display text-xl sm:text-2xl font-bold text-[#1E1C1A] leading-snug">
+                {artisan.name}
+              </h3>
+              <p className="font-sans text-xs font-semibold text-[#19338A]">
+                {artisan.categories.join(' · ')}
+              </p>
+            </div>
+
+            <div className="mx-auto w-60 h-60 sm:w-64 sm:h-64 border border-[#19338A]/30 bg-[#FAF6EF] p-3 flex items-center justify-center">
+              <img
+                src={qrZoomUrl}
+                alt={`Mã QR phóng to của ${artisan.name}`}
+                width={360}
+                height={360}
+                className="w-full h-full object-contain block"
+              />
+            </div>
+
+            <div className="border-y border-dashed border-[#1E1C1A]/20 py-3 space-y-1.5 text-center">
+              <p className="text-xs sm:text-[13px] font-medium text-[#1E1C1A] leading-relaxed">
+                {artisan.addressLandmark} ({artisan.district})
+              </p>
+              <p className="font-sans text-xs text-[#5A544C] tabular-nums">
+                Giờ mở cửa: {artisan.hours}
+              </p>
+              {formattedPhone && (
+                <p className="font-sans text-sm font-bold text-[#AD2E24] tabular-nums">
+                  SĐT: {formattedPhone}
+                </p>
+              )}
+              <p className="font-serif-editorial italic text-[11px] text-[#5A544C] pt-0.5">
+                Quét mã để mở nhanh hồ sơ &amp; chỉ đường tới tiệm
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                disabled={isDownloadingQr}
+                onClick={() => void handleDownloadQr()}
+                className="flex-1 min-h-[42px] px-4 py-2 rounded-full bg-[#19338A] hover:bg-[#132257] disabled:opacity-60 text-[#F5EFE6] text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+              >
+                {isDownloadingQr ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Download className="w-4 h-4" />
+                )}
+                <span>{isDownloadingQr ? 'Đang tải...' : 'Tải ảnh QR'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void handleCopyShopLink()}
+                className={`flex-1 min-h-[42px] px-4 py-2 rounded-full border text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
+                  copiedShopLink
+                    ? 'bg-[#4F6B54] border-[#4F6B54] text-[#F5EFE6]'
+                    : 'border-[#1E1C1A]/24 bg-[#FAF6EF] hover:border-[#AD2E24] text-[#1E1C1A] hover:text-[#AD2E24]'
+                }`}
+              >
+                {copiedShopLink ? (
+                  <>
+                    <Check className="w-4 h-4" />
+                    <span>Đã chép ✓</span>
+                  </>
+                ) : (
+                  <>
+                    <Link2 className="w-4 h-4" />
+                    <span>Chép link tiệm</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <PriceComparisonModal
         isOpen={priceModalOpen}

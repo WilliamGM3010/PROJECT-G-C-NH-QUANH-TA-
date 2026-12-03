@@ -7,6 +7,7 @@ import {
   Camera,
   CheckSquare,
   EyeOff,
+  Phone,
   Plus,
   Store,
   Trash2,
@@ -112,6 +113,9 @@ export function AdminArtisanFormModal({
   );
   const [hours, setHours] = useState(
     initialArtisan?.hours ?? pendingSuggestion?.hours ?? '08:00 – 17:30 (T2–T7)'
+  );
+  const [phone, setPhone] = useState(
+    initialArtisan?.phone ?? pendingSuggestion?.phone ?? ''
   );
   const [minPriceLabel, setMinPriceLabel] = useState(
     initialArtisan?.minPriceLabel ?? pendingSuggestion?.minPriceLabel ?? 'Từ 15k'
@@ -317,6 +321,7 @@ export function AdminArtisanFormModal({
         initialArtisan?.illustrationVariant ??
         mapCategoryToIllustration(primaryCat),
       customImageUrl,
+      phone: phone.trim() || undefined,
       kudos: initialArtisan?.kudos ?? {
         sturdy: 2,
         studentPrice: 1,
@@ -539,6 +544,26 @@ export function AdminArtisanFormModal({
                   placeholder="Từ 15k"
                   className="w-full min-h-[40px] px-3 py-2 rounded-xl border border-[#1E1C1A]/18 bg-white text-sm focus:outline-none focus:border-[#19338A]"
                 />
+              </div>
+
+              <div className="md:col-span-2">
+                <label className="block text-xs font-semibold text-[#1E1C1A] mb-1">
+                  Số điện thoại liên hệ (không bắt buộc)
+                </label>
+                <div className="relative">
+                  <Phone className="w-4 h-4 text-[#AD2E24] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="tel"
+                    inputMode="tel"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder="VD: 0909 123 456 (để trống nếu cô chú không dùng điện thoại)"
+                    className="w-full min-h-[40px] pl-9 pr-3 py-2 rounded-xl border border-[#1E1C1A]/18 bg-white text-sm tabular-nums focus:outline-none focus:border-[#19338A]"
+                  />
+                </div>
+                <p className="text-[11px] text-[#5A544C] mt-1">
+                  Sẽ hiển thị nút Gọi ngay 1 chạm trên hồ sơ tiệm (/tho/:id) và thẻ bản đồ.
+                </p>
               </div>
 
               <div>

@@ -1050,23 +1050,22 @@ export function AdminArticleEditorModal({
 
                 <div className="space-y-1.5">
                   <label className="text-xs font-bold text-[#162442]">
-                    Gắn thẻ cô chú thợ liên quan
+                    Gắn liên kết cô chú thợ (tùy chọn)
                   </label>
                   <select
                     value={relatedArtisanId}
                     onChange={(e) => setRelatedArtisanId(e.target.value)}
                     className="w-full h-10 px-3 rounded-xl border border-[#DFCBB5] bg-[#FDF8F2] text-xs sm:text-sm text-[#162442] focus:outline-none focus:border-[#E86F2C]"
                   >
-                    <option value="">— Không gắn thẻ thợ —</option>
+                    <option value="">— Không gắn liên kết thủ công —</option>
                     {artisans.map((artisan) => (
                       <option key={artisan.id} value={artisan.id}>
-                        {artisan.name} ({artisan.district})
+                        {artisan.name} · {artisan.categories[0] ?? 'Thủ công'} ({artisan.legacyDistrict || artisan.district})
                       </option>
                     ))}
                   </select>
-                  <p className="text-[11px] text-[#5C564E]">
-                    Khi gắn thẻ, cuối bài viết sẽ có nút chuyển thẳng tới vị trí cô
-                    chú thợ trên bản đồ.
+                  <p className="text-[11px] text-[#5C564E] leading-relaxed">
+                    Bài viết sẽ tự động hiển thị hộp “Góc thợ trong bài viết” với 2 nút mở thẳng hồ sơ (/tho/:id) và vị trí trên bản đồ (/ban-do?artisanId=...).
                   </p>
                 </div>
 

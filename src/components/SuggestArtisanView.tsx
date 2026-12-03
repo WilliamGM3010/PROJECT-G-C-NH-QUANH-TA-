@@ -8,6 +8,7 @@ import {
   Compass,
   Loader2,
   MapPin,
+  Phone,
   PlusCircle,
   ShieldCheck,
   Sparkles,
@@ -63,6 +64,7 @@ export function SuggestArtisanView({
   const [district, setDistrict] = useState<District>(DEFAULT_HCMC_LOCATION);
   const [landmark, setLandmark] = useState('');
   const [hours, setHours] = useState('08:00 – 17:30 (T2–T7)');
+  const [phone, setPhone] = useState('');
   const [problemsText, setProblemsText] = useState('');
   const [minPrice, setMinPrice] = useState('Từ 15k');
   const [busRoutes, setBusRoutes] = useState('');
@@ -170,6 +172,7 @@ export function SuggestArtisanView({
       story: story.trim() || defaultStory,
       paymentMethod,
       parkingInfo,
+      phone: phone.trim() || undefined,
       customImageUrl: photoPreview,
       submittedBy: currentUser?.username || currentUser?.id || 'community',
       submittedAt: formatVietnamTimestamp(),
@@ -190,6 +193,7 @@ export function SuggestArtisanView({
       setSubmittedSuggestion(newSuggestion);
       setName('');
       setLandmark('');
+      setPhone('');
       setProblemsText('');
       setBusRoutes('');
       setShopScale('via-he');
@@ -511,6 +515,27 @@ export function SuggestArtisanView({
                       onChange={(e) => setHours(e.target.value)}
                       placeholder="VD: 08:00 – 17:30 (T2–T7)"
                       className="w-full min-h-[44px] pl-10 pr-3.5 py-2.5 border border-[#1E1C1A]/20 bg-[#F5EFE6] font-mono text-sm text-[#1E1C1A] placeholder:text-[#7A736A] focus:bg-white focus:outline-none focus:border-[#19338A]"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="artisan-phone"
+                    className="block text-sm font-bold text-[#1E1C1A] mb-1.5"
+                  >
+                    Số điện thoại liên hệ (không bắt buộc)
+                  </label>
+                  <div className="relative">
+                    <Phone className="w-4 h-4 text-[#AD2E24] absolute left-3.5 top-3.5" />
+                    <input
+                      id="artisan-phone"
+                      type="tel"
+                      inputMode="tel"
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value)}
+                      placeholder="VD: 0909 123 456 (nếu cô chú có dùng)"
+                      className="w-full min-h-[44px] pl-10 pr-3.5 py-2.5 border border-[#1E1C1A]/20 bg-[#F5EFE6] font-sans text-sm tabular-nums text-[#1E1C1A] placeholder:text-[#7A736A] focus:bg-white focus:outline-none focus:border-[#19338A]"
                     />
                   </div>
                 </div>

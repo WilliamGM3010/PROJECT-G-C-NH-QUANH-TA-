@@ -111,6 +111,7 @@ export interface PendingSuggestion {
   story: string;
   paymentMethod: PaymentMethod;
   parkingInfo: ParkingInfo;
+  phone?: string;
   customImageUrl?: string;
   submittedBy: string;
   submittedAt: string;
