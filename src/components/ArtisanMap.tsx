@@ -3,9 +3,11 @@ import L from 'leaflet';
 import {
   Bike,
   Bus,
+  Check,
   Crosshair,
   ExternalLink,
   Footprints,
+  Layers,
   Loader2,
   MapPin,
   Minus,
@@ -55,6 +57,57 @@ interface ArtisanMapProps {
   onSelectRouteAlternative?: (index: number) => void;
   onClearRoute: () => void;
 }
+
+type BasemapId = 'voyager' | 'esri' | 'osm';
+
+interface BasemapConfig {
+  id: BasemapId;
+  label: string;
+  subtitle: string;
+  url: string;
+  options: L.TileLayerOptions;
+  nextFallback?: BasemapId;
+}
+
+const BASEMAP_PROVIDERS: Record<BasemapId, BasemapConfig> = {
+  voyager: {
+    id: 'voyager',
+    label: 'Sáng tạp chí',
+    subtitle: 'CartoDB Voyager',
+    url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
+    options: {
+      subdomains: 'abcd',
+      maxZoom: 19,
+      attribution:
+        '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
+    },
+    nextFallback: 'esri',
+  },
+  esri: {
+    id: 'esri',
+    label: 'Chi tiết đường phố',
+    subtitle: 'Esri Street Map',
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+    options: {
+      maxZoom: 19,
+      attribution: 'Tiles &copy; Esri &mdash; Source: Esri, HERE, Garmin',
+    },
+    nextFallback: 'osm',
+  },
+  osm: {
+    id: 'osm',
+    label: 'Tiêu chuẩn',
+    subtitle: 'OpenStreetMap',
+    url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+    options: {
+      maxZoom: 19,
+      attribution:
+        '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    },
+  },
+};
+
+const BASEMAP_ORDER: BasemapId[] = ['voyager', 'esri', 'osm'];
 
 function getCategoryPinColor(category: CraftCategory): string {
   switch (category) {
@@ -251,11 +304,15 @@ export const ArtisanMap = memo(function ArtisanMap({
 }: ArtisanMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
+  const tileLayerRef = useRef<L.TileLayer | null>(null);
+  const autoFailedBasemapsRef = useRef<Set<BasemapId>>(new Set());
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
   const userLayerRef = useRef<L.LayerGroup | null>(null);
   const routeLayerRef = useRef<L.LayerGroup | null>(null);
   const onSelectRef = useRef(onSelectArtisan);
 
+  const [activeBasemap, setActiveBasemap] = useState<BasemapId>('voyager');
+  const [basemapMenuOpen, setBasemapMenuOpen] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [voiceError, setVoiceError] = useState<string | null>(null);
 
@@ -274,7 +331,7 @@ export const ArtisanMap = memo(function ArtisanMap({
     };
   }, [routeInfo]);
 
-  // Khởi tạo bản đồ Leaflet với OpenStreetMap chuẩn (KHÔNG dùng Carto)
+  // Khởi tạo bản đồ Leaflet (tầng tile được gắn & tự động fallback ở effect bên dưới)
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
 
@@ -284,12 +341,6 @@ export const ArtisanMap = memo(function ArtisanMap({
       zoomControl: false,
       attributionControl: true,
     });
-
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution:
-        '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-    }).addTo(map);
 
     markersLayerRef.current = L.layerGroup().addTo(map);
     userLayerRef.current = L.layerGroup().addTo(map);
@@ -305,11 +356,64 @@ export const ArtisanMap = memo(function ArtisanMap({
       resizeObserver.disconnect();
       map.remove();
       mapRef.current = null;
+      tileLayerRef.current = null;
       markersLayerRef.current = null;
       userLayerRef.current = null;
       routeLayerRef.current = null;
     };
   }, []);
+
+  // Quản lý nguồn nền bản đồ + Auto Fallback khi lỗi > 3 tile liên tiếp
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    if (tileLayerRef.current) {
+      map.removeLayer(tileLayerRef.current);
+      tileLayerRef.current = null;
+    }
+
+    const provider = BASEMAP_PROVIDERS[activeBasemap];
+    const layer = L.tileLayer(provider.url, provider.options);
+
+    let consecutiveErrors = 0;
+    let switched = false;
+
+    layer.on('tileload', () => {
+      consecutiveErrors = 0;
+    });
+
+    layer.on('tileerror', () => {
+      if (switched) return;
+      consecutiveErrors += 1;
+      if (consecutiveErrors > 3) {
+        switched = true;
+        autoFailedBasemapsRef.current.add(activeBasemap);
+        const nextCandidate = provider.nextFallback;
+        if (
+          nextCandidate &&
+          !autoFailedBasemapsRef.current.has(nextCandidate)
+        ) {
+          setActiveBasemap(nextCandidate);
+        }
+      }
+    });
+
+    layer.addTo(map);
+    layer.bringToBack();
+    tileLayerRef.current = layer;
+
+    return () => {
+      layer.off('tileload');
+      layer.off('tileerror');
+      if (mapRef.current && mapRef.current.hasLayer(layer)) {
+        mapRef.current.removeLayer(layer);
+      }
+      if (tileLayerRef.current === layer) {
+        tileLayerRef.current = null;
+      }
+    };
+  }, [activeBasemap]);
 
   // Làm mới kích thước bản đồ khi chuyển chế độ trên Mobile
   useEffect(() => {
@@ -656,6 +760,72 @@ export const ArtisanMap = memo(function ArtisanMap({
             </button>
           </div>
         )}
+
+        {/* Nút nhỏ đổi nền bản đồ (Sáng tạp chí / Chi tiết đường phố / Tiêu chuẩn) */}
+        <div className="pointer-events-auto relative flex items-center justify-end">
+          {basemapMenuOpen && (
+            <div
+              role="menu"
+              aria-label="Chọn kiểu nền bản đồ"
+              className="absolute right-12 bottom-0 w-48 bg-[#F5EFE6] border border-[#1E1C1A]/22 rounded-xl shadow-[0_10px_28px_rgba(30,28,26,0.18)] p-1.5 space-y-0.5"
+            >
+              <p className="px-2.5 pt-1 pb-1.5 text-[10px] font-bold uppercase tracking-[0.12em] text-[#5E5A54] border-b border-[#1E1C1A]/12">
+                Nền bản đồ
+              </p>
+              {BASEMAP_ORDER.map((id) => {
+                const item = BASEMAP_PROVIDERS[id];
+                const isSelected = activeBasemap === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={isSelected}
+                    onClick={() => {
+                      autoFailedBasemapsRef.current.clear();
+                      setActiveBasemap(id);
+                      setBasemapMenuOpen(false);
+                    }}
+                    className={`w-full px-2.5 py-2 rounded-lg text-left flex items-center justify-between gap-2 transition-colors ${
+                      isSelected
+                        ? 'bg-[#19338A] text-[#F5EFE6]'
+                        : 'text-[#1E1C1A] hover:bg-[#EAE1D3]'
+                    }`}
+                  >
+                    <span className="min-w-0">
+                      <span className="block text-xs font-semibold leading-tight">
+                        {item.label}
+                      </span>
+                      <span
+                        className={`block text-[10px] mt-0.5 leading-tight ${
+                          isSelected ? 'text-[#F5EFE6]/78' : 'text-[#5E5A54]'
+                        }`}
+                      >
+                        {item.subtitle}
+                      </span>
+                    </span>
+                    {isSelected && <Check className="w-3.5 h-3.5 shrink-0" />}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setBasemapMenuOpen((prev) => !prev)}
+            aria-label="Đổi nền bản đồ"
+            aria-expanded={basemapMenuOpen}
+            title={`Nền bản đồ: ${BASEMAP_PROVIDERS[activeBasemap].label}`}
+            className={`w-10 h-10 rounded-full border inline-flex items-center justify-center transition-colors duration-150 shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#19338A] ${
+              basemapMenuOpen
+                ? 'bg-[#19338A] text-[#F5EFE6] border-[#19338A]'
+                : 'bg-[#F5EFE6] text-[#1E1C1A] border-[#1E1C1A]/20 hover:border-[#19338A] hover:text-[#19338A]'
+            }`}
+          >
+            <Layers className="w-4 h-4" />
+          </button>
+        </div>
 
         {/* Nút định vị GPS tròn tối giản */}
         <button

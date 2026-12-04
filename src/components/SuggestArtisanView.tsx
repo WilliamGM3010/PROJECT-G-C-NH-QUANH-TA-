@@ -1,4 +1,11 @@
-import { useState, type ChangeEvent, type FormEvent } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+} from 'react';
+import L from 'leaflet';
 import {
   Building2,
   Bus,
@@ -6,12 +13,16 @@ import {
   CheckCircle2,
   Clock,
   Compass,
+  Images,
+  Link2,
   Loader2,
   MapPin,
   Phone,
   PlusCircle,
+  Search,
   ShieldCheck,
   Sparkles,
+  Star,
   Store,
   X,
 } from 'lucide-react';
@@ -30,8 +41,164 @@ import type {
   PendingSuggestion,
   ShopScale,
 } from '../types/artisan';
+import {
+  geocodeAddressWithNominatim,
+  resolveGoogleMapsLink,
+} from '../utils/parseGoogleMapsUrl';
 import { formatVietnamTimestamp } from '../utils/storage';
+import {
+  isValidArtisanImageUrl,
+  uploadArtisanImage,
+} from '../utils/uploadArtisanImage';
 import { LocationSelector } from './LocationSelector';
+
+const COMMUNITY_PREVIEW_TILES: Array<{
+  url: string;
+  options: L.TileLayerOptions;
+}> = [
+  {
+    url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
+    options: { subdomains: 'abcd', maxZoom: 19 },
+  },
+  {
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+    options: { maxZoom: 19 },
+  },
+  {
+    url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+    options: { maxZoom: 19 },
+  },
+];
+
+function createCommunityPinIcon(): L.DivIcon {
+  return L.divIcon({
+    className: 'artisan-div-icon',
+    html: `<div style="transform:translate(-50%,-100%);display:flex;flex-direction:column;align-items:center;">
+      <div style="width:28px;height:28px;border-radius:9999px;background:#EA652B;border:2.5px solid #F5EFE6;box-shadow:0 4px 12px rgba(30,28,26,0.35);display:flex;align-items:center;justify-content:center;color:#F5EFE6;">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+      </div>
+      <div style="width:7px;height:7px;background:#EA652B;border-right:1.5px solid #F5EFE6;border-bottom:1.5px solid #F5EFE6;transform:rotate(45deg);margin-top:-4px;"></div>
+    </div>`,
+    iconSize: [0, 0],
+    iconAnchor: [0, 0],
+  });
+}
+
+function CommunityLocationPreviewMap({
+  lat,
+  lng,
+  onMovePin,
+}: {
+  lat: number;
+  lng: number;
+  onMovePin: (nextLat: number, nextLng: number) => void;
+}) {
+  const boxRef = useRef<HTMLDivElement | null>(null);
+  const mapRef = useRef<L.Map | null>(null);
+  const markerRef = useRef<L.Marker | null>(null);
+  const onMoveRef = useRef(onMovePin);
+
+  useEffect(() => {
+    onMoveRef.current = onMovePin;
+  }, [onMovePin]);
+
+  useEffect(() => {
+    if (!boxRef.current || mapRef.current) return;
+
+    const map = L.map(boxRef.current, {
+      center: [lat, lng],
+      zoom: 16,
+      zoomControl: true,
+      attributionControl: false,
+    });
+
+    let currentLayer: L.TileLayer | null = null;
+    const mountTiles = (idx: number) => {
+      if (currentLayer) map.removeLayer(currentLayer);
+      const cfg = COMMUNITY_PREVIEW_TILES[idx];
+      if (!cfg) return;
+      const layer = L.tileLayer(cfg.url, cfg.options);
+      let consecutiveErrors = 0;
+      let switched = false;
+      layer.on('tileload', () => {
+        consecutiveErrors = 0;
+      });
+      layer.on('tileerror', () => {
+        if (switched) return;
+        consecutiveErrors += 1;
+        if (consecutiveErrors > 3 && idx + 1 < COMMUNITY_PREVIEW_TILES.length) {
+          switched = true;
+          mountTiles(idx + 1);
+        }
+      });
+      layer.addTo(map);
+      currentLayer = layer;
+    };
+    mountTiles(0);
+
+    const marker = L.marker([lat, lng], {
+      draggable: true,
+      icon: createCommunityPinIcon(),
+      title: 'Kéo ghim để chỉnh vị trí chính xác tới đầu hẻm',
+    }).addTo(map);
+
+    marker.on('dragend', () => {
+      const pos = marker.getLatLng();
+      onMoveRef.current(
+        Number(pos.lat.toFixed(6)),
+        Number(pos.lng.toFixed(6))
+      );
+    });
+
+    map.on('click', (evt: L.LeafletMouseEvent) => {
+      const nextLat = Number(evt.latlng.lat.toFixed(6));
+      const nextLng = Number(evt.latlng.lng.toFixed(6));
+      marker.setLatLng([nextLat, nextLng]);
+      onMoveRef.current(nextLat, nextLng);
+    });
+
+    mapRef.current = map;
+    markerRef.current = marker;
+
+    const observer = new ResizeObserver(() => {
+      map.invalidateSize();
+    });
+    observer.observe(boxRef.current);
+
+    return () => {
+      observer.disconnect();
+      map.remove();
+      mapRef.current = null;
+      markerRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    const marker = markerRef.current;
+    if (!map || !marker || !Number.isFinite(lat) || !Number.isFinite(lng)) {
+      return;
+    }
+    const prev = marker.getLatLng();
+    if (Math.abs(prev.lat - lat) > 0.000005 || Math.abs(prev.lng - lng) > 0.000005) {
+      marker.setLatLng([lat, lng]);
+      map.setView([lat, lng], Math.max(map.getZoom(), 16), { animate: true });
+    }
+  }, [lat, lng]);
+
+  return (
+    <div className="space-y-1.5">
+      <div
+        ref={boxRef}
+        className="w-full h-[180px] overflow-hidden border border-[#1E1C1A]/20 bg-[#EAE1D3]"
+        aria-label="Bản đồ xem trước vị trí góc thợ (kéo ghim để tinh chỉnh)"
+      />
+      <p className="text-[11px] text-[#5A544C]">
+        Chạm lên bản đồ hoặc kéo ghim cam nếu bạn muốn chỉnh chính xác tới đầu hẻm.
+      </p>
+    </div>
+  );
+}
 
 interface SuggestArtisanViewProps {
   currentUser: AdminAccount | null;
@@ -62,6 +229,17 @@ export function SuggestArtisanView({
   );
   const [shopScale, setShopScale] = useState<ShopScale>('via-he');
   const [district, setDistrict] = useState<District>(DEFAULT_HCMC_LOCATION);
+  const [coords, setCoords] = useState<{ lat: number; lng: number }>(() =>
+    getLocationFallbackCoords(DEFAULT_HCMC_LOCATION)
+  );
+  const [hasCustomCoords, setHasCustomCoords] = useState(false);
+  const [mapsLinkInput, setMapsLinkInput] = useState('');
+  const [mapsResolveState, setMapsResolveState] = useState<
+    'idle' | 'resolving' | 'success' | 'error'
+  >('idle');
+  const [mapsResolveNote, setMapsResolveNote] = useState('');
+  const [isGeocodingAddress, setIsGeocodingAddress] = useState(false);
+
   const [landmark, setLandmark] = useState('');
   const [hours, setHours] = useState('08:00 – 17:30 (T2–T7)');
   const [phone, setPhone] = useState('');
@@ -79,10 +257,96 @@ export function SuggestArtisanView({
   const [photoPreview, setPhotoPreview] = useState<string | undefined>(
     undefined
   );
+  const [mainPhotoLinkInput, setMainPhotoLinkInput] = useState('');
+  const [isUploadingMainPhoto, setIsUploadingMainPhoto] = useState(false);
+
+  const [galleryImages, setGalleryImages] = useState<string[]>([]);
+  const [galleryLinkInput, setGalleryLinkInput] = useState('');
+  const [isUploadingGallery, setIsUploadingGallery] = useState(false);
+  const [photoFeedback, setPhotoFeedback] = useState('');
+
   const [errorMsg, setErrorMsg] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submittedSuggestion, setSubmittedSuggestion] =
     useState<PendingSuggestion | null>(null);
+
+  // Tự động bóc tách vị trí khi người dùng dán link Google Maps (debounce 400ms)
+  useEffect(() => {
+    const trimmed = mapsLinkInput.trim();
+    if (!trimmed) {
+      setMapsResolveState('idle');
+      setMapsResolveNote('');
+      return;
+    }
+
+    const controller = new AbortController();
+    setMapsResolveState('resolving');
+    setMapsResolveNote('Đang lấy vị trí từ Google Maps...');
+
+    const timer = window.setTimeout(async () => {
+      try {
+        const result = await resolveGoogleMapsLink(trimmed, controller.signal);
+        if (controller.signal.aborted) return;
+
+        if (result.ok) {
+          setCoords({ lat: result.lat, lng: result.lng });
+          setHasCustomCoords(true);
+          setMapsResolveState('success');
+          setMapsResolveNote('Đã tự định vị thành công');
+        } else {
+          setMapsResolveState('error');
+          setMapsResolveNote(result.error);
+        }
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        setMapsResolveState('error');
+        setMapsResolveNote(
+          'Chưa tách được tọa độ từ link này. Bạn bấm "Tìm theo địa chỉ đã nhập" bên dưới nhé.'
+        );
+      }
+    }, 400);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [mapsLinkInput]);
+
+  const handleDistrictChange = (nextDistrict: District) => {
+    setDistrict(nextDistrict);
+    if (!hasCustomCoords) {
+      setCoords(getLocationFallbackCoords(nextDistrict));
+    }
+  };
+
+  const handleFindByAddress = async () => {
+    if (isGeocodingAddress) return;
+    setIsGeocodingAddress(true);
+    setMapsResolveNote('Đang tìm vị trí theo địa chỉ đã nhập...');
+    try {
+      const legacy = getLegacyDistrictForUnit(district);
+      const found = await geocodeAddressWithNominatim(
+        landmark,
+        district,
+        legacy
+      );
+      if (found) {
+        setCoords(found);
+        setHasCustomCoords(true);
+        setMapsResolveState('success');
+        setMapsResolveNote(
+          'Đã đặt ghim theo địa chỉ — bạn có thể kéo ghim trên bản đồ nhỏ để chỉnh lại cho sát đầu hẻm.'
+        );
+      } else {
+        setMapsResolveState('error');
+        setMapsResolveNote(
+          'Chưa tìm thấy địa chỉ này. Bạn hãy chạm trực tiếp lên bản đồ nhỏ để đặt ghim nhé.'
+        );
+      }
+    } finally {
+      setIsGeocodingAddress(false);
+    }
+  };
 
   const toggleCategory = (cat: CraftCategory) => {
     setSelectedCategories((prev) =>
@@ -91,20 +355,103 @@ export function SuggestArtisanView({
     if (errorMsg) setErrorMsg('');
   };
 
-  const handlePhotoChange = (e: ChangeEvent<HTMLInputElement>) => {
+  const handlePhotoChange = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      setErrorMsg('Vui lòng chọn tệp hình ảnh (JPG, PNG, WebP).');
+    setIsUploadingMainPhoto(true);
+    setPhotoFeedback('');
+    try {
+      const uploaded = await uploadArtisanImage(file);
+      setPhotoPreview(uploaded.url);
+    } catch (err) {
+      setPhotoFeedback(
+        err instanceof Error
+          ? err.message
+          : 'Vui lòng chọn tệp hình ảnh (JPG, PNG, WebP).'
+      );
+    } finally {
+      setIsUploadingMainPhoto(false);
+    }
+  };
+
+  const handleApplyMainPhotoLink = () => {
+    const trimmed = mainPhotoLinkInput.trim();
+    if (!trimmed) return;
+    if (!isValidArtisanImageUrl(trimmed)) {
+      setPhotoFeedback('Link ảnh không hợp lệ (cần bắt đầu bằng https:// hoặc http://).');
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setPhotoPreview(reader.result);
+    setPhotoPreview(trimmed);
+    setMainPhotoLinkInput('');
+    setPhotoFeedback('');
+  };
+
+  const handleGalleryUpload = async (e: ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []);
+    e.target.value = '';
+    if (files.length === 0) return;
+
+    const remaining = Math.max(0, 5 - galleryImages.length);
+    if (remaining === 0) {
+      setPhotoFeedback('Đã đủ tối đa 5 ảnh góc tiệm / khoảnh khắc.');
+      return;
+    }
+
+    setIsUploadingGallery(true);
+    setPhotoFeedback('');
+    try {
+      const selectedFiles = files.slice(0, remaining);
+      const uploadedUrls: string[] = [];
+      for (const file of selectedFiles) {
+        const res = await uploadArtisanImage(file);
+        uploadedUrls.push(res.url);
       }
-    };
-    reader.readAsDataURL(file);
+      setGalleryImages((prev) => [...prev, ...uploadedUrls].slice(0, 5));
+      if (files.length > remaining) {
+        setPhotoFeedback(
+          `Đã thêm ${remaining} ảnh đầu tiên (tối đa 5 ảnh góc tiệm).`
+        );
+      }
+    } catch (err) {
+      setPhotoFeedback(
+        err instanceof Error ? err.message : 'Không thể xử lý một số ảnh vừa chọn.'
+      );
+    } finally {
+      setIsUploadingGallery(false);
+    }
+  };
+
+  const handleAddGalleryLink = () => {
+    const trimmed = galleryLinkInput.trim();
+    if (!trimmed) return;
+    if (galleryImages.length >= 5) {
+      setPhotoFeedback('Đã đủ tối đa 5 ảnh góc tiệm / khoảnh khắc.');
+      return;
+    }
+    if (!isValidArtisanImageUrl(trimmed)) {
+      setPhotoFeedback('Link ảnh phụ không hợp lệ (cần bắt đầu bằng https:// hoặc http://).');
+      return;
+    }
+    setGalleryImages((prev) =>
+      prev.includes(trimmed) ? prev : [...prev, trimmed].slice(0, 5)
+    );
+    setGalleryLinkInput('');
+    setPhotoFeedback('');
+  };
+
+  const handlePromoteGalleryToMain = (idx: number) => {
+    const chosen = galleryImages[idx];
+    if (!chosen) return;
+    const prevMain = photoPreview;
+    setPhotoPreview(chosen);
+    setGalleryImages((prev) => {
+      const next = prev.filter((_, i) => i !== idx);
+      if (prevMain && !next.includes(prevMain)) {
+        next.splice(idx, 0, prevMain);
+      }
+      return next.slice(0, 5);
+    });
   };
 
   const handleSubmit = async (e: FormEvent) => {
@@ -142,6 +489,17 @@ export function SuggestArtisanView({
       : `${cleanName} – ${selectedCategories.join(' & ')}`;
 
     const baseCoords = getLocationFallbackCoords(district);
+    const finalCoordinates = hasCustomCoords
+      ? { lat: coords.lat, lng: coords.lng }
+      : {
+          lat: Number(
+            (baseCoords.lat + (Math.random() - 0.5) * 0.002).toFixed(5)
+          ),
+          lng: Number(
+            (baseCoords.lng + (Math.random() - 0.5) * 0.002).toFixed(5)
+          ),
+        };
+
     const defaultStory = isOwnerMode
       ? `[Đăng ký trực tiếp từ chính chủ/người thân] Góc nghề tại ${district}.`
       : `Địa điểm được cộng đồng Góc Thợ Quanh Ta giới thiệu tại ${district}.`;
@@ -154,14 +512,7 @@ export function SuggestArtisanView({
       legacyDistrict: getLegacyDistrictForUnit(district),
       shopScale,
       busRoutes: busRoutes.trim() || undefined,
-      coordinates: {
-        lat: Number(
-          (baseCoords.lat + (Math.random() - 0.5) * 0.002).toFixed(5)
-        ),
-        lng: Number(
-          (baseCoords.lng + (Math.random() - 0.5) * 0.002).toFixed(5)
-        ),
-      },
+      coordinates: finalCoordinates,
       addressLandmark: landmark.trim(),
       hours: hours.trim() || 'Linh hoạt trong ngày',
       problems:
@@ -174,6 +525,8 @@ export function SuggestArtisanView({
       parkingInfo,
       phone: phone.trim() || undefined,
       customImageUrl: photoPreview,
+      galleryImages:
+        galleryImages.length > 0 ? galleryImages.slice(0, 5) : undefined,
       submittedBy: currentUser?.username || currentUser?.id || 'community',
       submittedAt: formatVietnamTimestamp(),
     };
@@ -194,6 +547,10 @@ export function SuggestArtisanView({
       setName('');
       setLandmark('');
       setPhone('');
+      setMapsLinkInput('');
+      setHasCustomCoords(false);
+      setMapsResolveState('idle');
+      setMapsResolveNote('');
       setProblemsText('');
       setBusRoutes('');
       setShopScale('via-he');
@@ -201,6 +558,10 @@ export function SuggestArtisanView({
         isOwnerMode ? '[Đăng ký trực tiếp từ chính chủ/người thân] ' : ''
       );
       setPhotoPreview(undefined);
+      setMainPhotoLinkInput('');
+      setGalleryImages([]);
+      setGalleryLinkInput('');
+      setPhotoFeedback('');
       setErrorMsg('');
     } finally {
       setIsSubmitting(false);
@@ -407,7 +768,7 @@ export function SuggestArtisanView({
                       onlyActive={false}
                       variant="form"
                       value={district}
-                      onChange={(val) => setDistrict(val)}
+                      onChange={(val) => handleDistrictChange(val)}
                     />
                   </div>
 
@@ -494,6 +855,92 @@ export function SuggestArtisanView({
                       className="w-full pl-10 pr-3.5 py-2.5 border border-[#1E1C1A]/20 bg-[#F5EFE6] text-sm text-[#1E1C1A] placeholder:text-[#7A736A] resize-none focus:bg-white focus:outline-none focus:border-[#19338A]"
                     />
                   </div>
+                </div>
+
+                {/* Ô dán Link Google Maps tự định vị + Bản đồ xem trước 180px */}
+                <div className="border border-[#1E1C1A]/18 bg-[#F5EFE6] p-3.5 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label
+                      htmlFor="community-gmaps-link"
+                      className="text-sm font-bold text-[#1E1C1A] inline-flex items-center gap-1.5"
+                    >
+                      <MapPin className="w-4 h-4 text-[#EA652B]" />
+                      <span>Link Google Maps của tiệm</span>
+                    </label>
+                    {mapsResolveState === 'resolving' && (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#19338A]">
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        <span>Đang lấy vị trí từ Google Maps...</span>
+                      </span>
+                    )}
+                    {mapsResolveState === 'success' && (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#3C5641] bg-[#4F6B54]/14 border border-[#4F6B54]/30 px-2 py-0.5 rounded-full">
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span>✓ Đã tự định vị thành công</span>
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="space-y-2">
+                    <div className="relative">
+                      <Link2 className="w-4 h-4 text-[#5A544C] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        id="community-gmaps-link"
+                        type="text"
+                        value={mapsLinkInput}
+                        onChange={(e) => setMapsLinkInput(e.target.value)}
+                        placeholder="Dán link Google Maps (link dài hoặc link chia sẻ maps.app.goo.gl)..."
+                        className="w-full min-h-[42px] pl-9 pr-8 py-2 border border-[#1E1C1A]/20 bg-white text-sm text-[#1E1C1A] placeholder:text-[#7A736A] focus:outline-none focus:border-[#19338A]"
+                      />
+                      {mapsLinkInput && (
+                        <button
+                          type="button"
+                          onClick={() => setMapsLinkInput('')}
+                          aria-label="Xóa liên kết vừa dán"
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#5A544C] hover:text-[#1E1C1A]"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={isGeocodingAddress}
+                      onClick={() => void handleFindByAddress()}
+                      className="min-h-[38px] px-3 py-1.5 border border-[#19338A]/35 bg-white hover:bg-[#19338A] text-[#19338A] hover:text-[#F5EFE6] disabled:opacity-60 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+                    >
+                      {isGeocodingAddress ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Search className="w-3.5 h-3.5" />
+                      )}
+                      <span>Tìm theo địa chỉ đã nhập</span>
+                    </button>
+                  </div>
+
+                  {mapsResolveState === 'error' && mapsResolveNote && (
+                    <p className="text-[11px] text-[#8F3710] bg-[#EA652B]/10 border border-[#EA652B]/35 px-3 py-2 leading-relaxed">
+                      {mapsResolveNote}
+                    </p>
+                  )}
+
+                  {mapsResolveState === 'success' && mapsResolveNote && (
+                    <p className="text-[11px] text-[#3C5641] font-medium">
+                      {mapsResolveNote}
+                    </p>
+                  )}
+
+                  <CommunityLocationPreviewMap
+                    lat={coords.lat}
+                    lng={coords.lng}
+                    onMovePin={(nextLat, nextLng) => {
+                      setCoords({ lat: nextLat, lng: nextLng });
+                      setHasCustomCoords(true);
+                      setMapsResolveState('success');
+                      setMapsResolveNote('Đã cập nhật vị trí ghim trên bản đồ.');
+                    }}
+                  />
                 </div>
               </div>
 
@@ -605,43 +1052,187 @@ export function SuggestArtisanView({
                   </span>
                 </div>
 
-                <div className="space-y-2">
-                  <span className="block text-sm font-bold text-[#1E1C1A]">
-                    Ảnh góc đồ nghề (không bắt buộc)
-                  </span>
+                {/* 2 KHU VỰC HÌNH ẢNH: 1 ẢNH CHÂN DUNG CHÍNH + TỐI ĐA 5 ẢNH GÓC TIỆM */}
+                <div className="space-y-4">
+                  {/* 1. Ảnh chân dung cô chú (Ảnh đại diện chính — 1 ảnh) */}
+                  <div className="border border-[#1E1C1A]/18 bg-[#F5EFE6] p-3.5 space-y-2.5">
+                    <span className="block text-sm font-bold text-[#1E1C1A]">
+                      1. Ảnh chân dung cô chú (Ảnh đại diện chính — 1 ảnh)
+                    </span>
 
-                  {photoPreview ? (
-                    <div className="relative overflow-hidden border border-[#1E1C1A]/18 aspect-[16/9] bg-[#F5EFE6]">
-                      <img
-                        src={photoPreview}
-                        alt="Ảnh xem trước góc làm việc"
-                        className="w-full h-full object-cover editorial-film-photo"
+                    {photoPreview ? (
+                      <div className="relative overflow-hidden border border-[#1E1C1A]/18 aspect-[16/9] bg-[#EAE1D3]">
+                        <img
+                          src={photoPreview}
+                          alt="Ảnh xem trước chân dung cô chú"
+                          className="w-full h-full object-cover editorial-film-photo"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setPhotoPreview(undefined)}
+                          aria-label="Xóa ảnh đại diện chính"
+                          className="absolute top-2.5 right-2.5 w-8 h-8 bg-[#1E1C1A]/85 hover:bg-[#AD2E24] text-white flex items-center justify-center transition-colors"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                    ) : (
+                      <label className="flex flex-col items-center justify-center gap-1.5 border border-dashed border-[#1E1C1A]/30 bg-[#FAF6EF] hover:border-[#19338A] px-4 py-3.5 cursor-pointer transition-colors">
+                        <span className="w-9 h-9 rounded-full bg-[#F5EFE6] border border-[#1E1C1A]/18 flex items-center justify-center text-[#EA652B]">
+                          {isUploadingMainPhoto ? (
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                          ) : (
+                            <Camera className="w-4 h-4" />
+                          )}
+                        </span>
+                        <span className="text-xs font-semibold text-[#1E1C1A]">
+                          {isUploadingMainPhoto
+                            ? 'Đang nén & tải ảnh...'
+                            : 'Chọn ảnh từ thiết bị (tự nén nhẹ)'}
+                        </span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          disabled={isUploadingMainPhoto}
+                          onChange={(e) => void handlePhotoChange(e)}
+                          className="sr-only"
+                        />
+                      </label>
+                    )}
+
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="url"
+                        value={mainPhotoLinkInput}
+                        onChange={(e) => setMainPhotoLinkInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleApplyMainPhotoLink();
+                          }
+                        }}
+                        placeholder="Hoặc dán link ảnh chân dung (https://...)"
+                        className="flex-1 min-h-[36px] px-3 py-1.5 border border-[#1E1C1A]/20 bg-white text-xs text-[#1E1C1A] focus:outline-none focus:border-[#19338A]"
                       />
                       <button
                         type="button"
-                        onClick={() => setPhotoPreview(undefined)}
-                        aria-label="Xóa ảnh đã chọn"
-                        className="absolute top-2.5 right-2.5 w-9 h-9 bg-[#1E1C1A]/85 hover:bg-[#1E1C1A] text-white flex items-center justify-center transition-colors"
+                        onClick={handleApplyMainPhotoLink}
+                        className="min-h-[36px] px-3 py-1.5 bg-[#19338A] hover:bg-[#132257] text-[#F5EFE6] text-xs font-semibold whitespace-nowrap shrink-0"
                       >
-                        <X className="w-4 h-4" />
+                        Dùng link
                       </button>
                     </div>
-                  ) : (
-                    <label className="flex flex-col items-center justify-center gap-2 border border-dashed border-[#1E1C1A]/30 bg-[#F5EFE6] hover:border-[#19338A] px-4 py-4 cursor-pointer transition-colors">
-                      <span className="w-10 h-10 rounded-full bg-[#FAF6EF] border border-[#1E1C1A]/18 flex items-center justify-center text-[#EA652B]">
-                        <Camera className="w-5 h-5" />
+                  </div>
+
+                  {/* 2. Ảnh góc tiệm & khoảnh khắc dễ thương (Tối đa 5 ảnh — Không bắt buộc) */}
+                  <div className="border border-[#1E1C1A]/18 bg-[#F5EFE6] p-3.5 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-bold text-[#1E1C1A]">
+                        2. Ảnh góc tiệm &amp; khoảnh khắc (Tối đa 5 ảnh)
                       </span>
-                      <span className="text-xs font-semibold text-[#1E1C1A]">
-                        Chọn ảnh từ thiết bị
+                      <span className="font-mono text-[11px] font-bold text-[#19338A] tabular-nums shrink-0">
+                        {galleryImages.length} / 5
                       </span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        onChange={handlePhotoChange}
-                        className="sr-only"
-                      />
-                    </label>
-                  )}
+                    </div>
+
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <label
+                        className={`min-h-[38px] px-3 py-1.5 border border-dashed text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 ${
+                          galleryImages.length >= 5 || isUploadingGallery
+                            ? 'border-[#1E1C1A]/18 bg-[#EAE1D3]/60 text-[#5A544C] cursor-not-allowed'
+                            : 'border-[#19338A]/40 bg-white hover:border-[#EA652B] text-[#19338A] cursor-pointer'
+                        }`}
+                      >
+                        {isUploadingGallery ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin text-[#EA652B]" />
+                        ) : (
+                          <Images className="w-3.5 h-3.5 text-[#EA652B]" />
+                        )}
+                        <span>
+                          {isUploadingGallery ? 'Đang tải...' : 'Chọn nhiều ảnh'}
+                        </span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          multiple
+                          disabled={galleryImages.length >= 5 || isUploadingGallery}
+                          onChange={(e) => void handleGalleryUpload(e)}
+                          className="sr-only"
+                        />
+                      </label>
+
+                      <div className="flex-1 flex items-center gap-1.5">
+                        <input
+                          type="url"
+                          value={galleryLinkInput}
+                          disabled={galleryImages.length >= 5}
+                          onChange={(e) => setGalleryLinkInput(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              handleAddGalleryLink();
+                            }
+                          }}
+                          placeholder="Hoặc dán link ảnh phụ..."
+                          className="flex-1 min-h-[38px] px-2.5 py-1.5 border border-[#1E1C1A]/20 bg-white disabled:bg-[#EAE1D3]/50 text-xs focus:outline-none focus:border-[#19338A]"
+                        />
+                        <button
+                          type="button"
+                          disabled={galleryImages.length >= 5}
+                          onClick={handleAddGalleryLink}
+                          className="min-h-[38px] px-2.5 py-1.5 border border-[#19338A]/35 bg-white hover:bg-[#19338A] text-[#19338A] hover:text-[#F5EFE6] disabled:opacity-50 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors"
+                        >
+                          Thêm
+                        </button>
+                      </div>
+                    </div>
+
+                    {galleryImages.length > 0 && (
+                      <div className="grid grid-cols-3 sm:grid-cols-5 gap-2 pt-1">
+                        {galleryImages.map((imgUrl, idx) => (
+                          <div
+                            key={`${imgUrl.slice(0, 48)}-${idx}`}
+                            className="border border-[#1E1C1A]/18 bg-white p-1 flex flex-col gap-1"
+                          >
+                            <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#EAE1D3]">
+                              <img
+                                src={imgUrl}
+                                alt={`Ảnh góc tiệm ${idx + 1}`}
+                                className="w-full h-full object-cover"
+                              />
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setGalleryImages((prev) =>
+                                    prev.filter((_, i) => i !== idx)
+                                  )
+                                }
+                                aria-label={`Xóa ảnh phụ ${idx + 1}`}
+                                className="absolute top-1 right-1 w-5 h-5 bg-[#1E1C1A]/85 hover:bg-[#AD2E24] text-white flex items-center justify-center"
+                              >
+                                <X className="w-3 h-3" />
+                              </button>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => handlePromoteGalleryToMain(idx)}
+                              className="w-full py-1 px-1 bg-[#F5EFE6] hover:bg-[#19338A] text-[#19338A] hover:text-[#F5EFE6] text-[10px] font-semibold inline-flex items-center justify-center gap-0.5 transition-colors whitespace-nowrap"
+                              title="Đặt làm ảnh đại diện chính"
+                            >
+                              <Star className="w-2.5 h-2.5 shrink-0" />
+                              <span className="truncate">Ảnh chính</span>
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {photoFeedback && (
+                      <p className="text-[11px] font-medium text-[#AD2E24]">
+                        {photoFeedback}
+                      </p>
+                    )}
+                  </div>
 
                   <p className="text-xs text-[#3C5641] flex items-start gap-1.5 leading-relaxed">
                     <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5" />

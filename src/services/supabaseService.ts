@@ -137,6 +137,19 @@ function safeImageUrl(value: unknown): string | undefined {
   return undefined;
 }
 
+function parseSafeGalleryImages(value: unknown): string[] | undefined {
+  const rawList = parseArrayField<unknown>(value, []);
+  const cleaned: string[] = [];
+  for (const item of rawList) {
+    const safe = safeImageUrl(item);
+    if (safe && !cleaned.includes(safe)) {
+      cleaned.push(safe);
+    }
+    if (cleaned.length >= 5) break;
+  }
+  return cleaned.length > 0 ? cleaned : undefined;
+}
+
 function normalizeDistrict(value: unknown): District {
   return resolveLocationName(value);
 }
@@ -201,6 +214,7 @@ const OPTIONAL_ARTISAN_COLUMNS = [
   'bus_routes',
   'community_confirm_count',
   'phone',
+  'gallery_images',
 ] as const;
 
 function isMissingColumnError(err: unknown): boolean {
@@ -314,6 +328,9 @@ export function rowToArtisan(row: UnknownRow): Artisan {
       categories[0]
     ),
     customImageUrl: safeImageUrl(row.custom_image_url ?? row.customImageUrl),
+    galleryImages: parseSafeGalleryImages(
+      row.gallery_images ?? row.galleryImages
+    ),
     phone:
       typeof row.phone === 'string' && row.phone.trim()
         ? row.phone.trim()
@@ -420,6 +437,9 @@ export function rowToPendingSuggestion(row: UnknownRow): PendingSuggestion {
           ? row.phone_number.trim()
           : undefined,
     customImageUrl: safeImageUrl(row.custom_image_url ?? row.customImageUrl),
+    galleryImages: parseSafeGalleryImages(
+      row.gallery_images ?? row.galleryImages
+    ),
     submittedBy: String(row.submitted_by ?? row.submittedBy ?? 'Cộng đồng'),
     submittedAt: String(
       row.submitted_at ?? row.submittedAt ?? formatVietnamTimestamp()
@@ -463,6 +483,10 @@ export function artisanToRow(
     is_hidden: Boolean(artisan.isHidden),
     illustration_variant: artisan.illustrationVariant,
     custom_image_url: artisan.customImageUrl ?? null,
+    gallery_images:
+      artisan.galleryImages && artisan.galleryImages.length > 0
+        ? artisan.galleryImages.slice(0, 5)
+        : [],
     phone: artisan.phone?.trim() || null,
     kudos: artisan.kudos,
     praises: artisan.praises,
@@ -518,6 +542,10 @@ export function pendingSuggestionToRow(
     is_hidden: false,
     illustration_variant: mapCategoryToIllustration(primaryCat),
     custom_image_url: suggestion.customImageUrl ?? null,
+    gallery_images:
+      suggestion.galleryImages && suggestion.galleryImages.length > 0
+        ? suggestion.galleryImages.slice(0, 5)
+        : [],
     phone: suggestion.phone?.trim() || null,
     kudos: { sturdy: 0, studentPrice: 0, fast: 0, friendly: 0 },
     praises: [],
@@ -680,7 +708,11 @@ export async function insertPendingArtisanDb(
       .select('*')
       .single();
     if (retry.error) throw retry.error;
-    return rowToPendingSuggestion((retry.data ?? row) as UnknownRow);
+    return {
+      ...rowToPendingSuggestion((retry.data ?? row) as UnknownRow),
+      phone: suggestion.phone,
+      galleryImages: suggestion.galleryImages,
+    };
   }
 
   if (firstAttempt.error) throw firstAttempt.error;
@@ -726,6 +758,7 @@ export async function upsertApprovedArtisanDb(
       verifiedAt: finalArtisan.verifiedAt,
       busRoutes: finalArtisan.busRoutes,
       phone: finalArtisan.phone,
+      galleryImages: finalArtisan.galleryImages,
     };
   }
 

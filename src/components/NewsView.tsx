@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   BookOpen,
@@ -398,6 +398,26 @@ export function NewsView({
     });
     return map;
   }, [publishedArticles, artisans]);
+
+  // Lắng nghe lệnh từ Chế độ Thuyết trình / Xuất Video Demo (mở bài tiêu điểm hoặc quay lại trang chủ Bản tin)
+  useEffect(() => {
+    const handleDemoAction = (event: Event) => {
+      const customEvent = event as CustomEvent<{ type?: string }>;
+      const actionType = customEvent.detail?.type;
+      if (actionType === 'open-first-article') {
+        const firstArticle = spotlightArticle ?? publishedArticles[0];
+        if (firstArticle) {
+          handleSetReadingArticle(firstArticle.id);
+        }
+      } else if (actionType === 'close-article') {
+        handleSetReadingArticle(null);
+      }
+    };
+    window.addEventListener('gtqt:demo-action', handleDemoAction);
+    return () => {
+      window.removeEventListener('gtqt:demo-action', handleDemoAction);
+    };
+  }, [spotlightArticle, publishedArticles, handleSetReadingArticle]);
 
   if (readingArticleKey && isLoading && !activeArticle) {
     return (

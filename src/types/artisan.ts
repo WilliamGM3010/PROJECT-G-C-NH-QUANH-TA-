@@ -69,6 +69,7 @@ export interface Artisan {
   isCommunitySuggested?: boolean;
   illustrationVariant: IllustrationVariant;
   customImageUrl?: string;
+  galleryImages?: string[];
   phone?: string;
   kudos: Record<KudosKey, number>;
   praises: PraiseEntry[];
@@ -113,6 +114,7 @@ export interface PendingSuggestion {
   parkingInfo: ParkingInfo;
   phone?: string;
   customImageUrl?: string;
+  galleryImages?: string[];
   submittedBy: string;
   submittedAt: string;
 }

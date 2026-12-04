@@ -18,6 +18,7 @@ import {
   Eye,
   EyeOff,
   FileSpreadsheet,
+  Film,
   Flag,
   Heart,
   History,
@@ -30,6 +31,7 @@ import {
   Music2,
   Newspaper,
   Plus,
+  Presentation,
   Printer,
   QrCode,
   Recycle,
@@ -99,6 +101,7 @@ import { AdminSystemFeaturesView } from './AdminSystemFeaturesView';
 import { AdminThankYouCardModal } from './AdminThankYouCardModal';
 import { getStatusDisplay } from './ArtisanCard';
 import { ArtisanIllustration } from './ArtisanIllustration';
+import { useDemoPresentation } from '../contexts/DemoPresentationContext';
 
 type AdminTabId =
   | 'overview'
@@ -278,6 +281,7 @@ export function AdminDashboard({
   onOpenSampleArtisan,
   onReplayIntro,
 }: AdminDashboardProps) {
+  const { startDemo, openVideoExportModal } = useDemoPresentation();
   const [activeTab, setActiveTab] = useState<AdminTabId>(
     adminSection === 'features' ? 'features' : 'overview'
   );
@@ -944,6 +948,35 @@ export function AdminDashboard({
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={startDemo}
+            title="Mở Chế độ Thuyết trình Demo Trực tiếp (4 phút · Hỗ trợ bút bấm)"
+            className="min-h-[38px] px-3.5 py-1.5 rounded-full bg-[#19338A] hover:bg-[#132257] text-[#F5EFE6] text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 shadow-xs"
+          >
+            <Presentation className="w-3.5 h-3.5 shrink-0" />
+            <span className="hidden xl:inline">
+              Mở Thuyết trình Demo (4 phút)
+            </span>
+            <span className="hidden sm:inline xl:hidden">
+              Thuyết trình Demo
+            </span>
+            <span className="sm:hidden">Demo</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={openVideoExportModal}
+            title="Xuất File Video Demo cho từng bước thuyết trình (Bước 1–9)"
+            className="hidden md:inline-flex min-h-[38px] px-3.5 py-1.5 rounded-full bg-[#EA652B] hover:bg-[#D4551F] text-[#F5EFE6] text-xs font-bold items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+          >
+            <Film className="w-3.5 h-3.5 shrink-0" />
+            <span className="hidden 2xl:inline">
+              Xuất Video Demo từng tính năng
+            </span>
+            <span className="2xl:hidden">Xuất Video Demo</span>
+          </button>
+
           {isSupabaseMode && onRefreshAdminData && (
             <button
               type="button"
@@ -955,7 +988,7 @@ export function AdminDashboard({
               <RefreshCw
                 className={`w-3.5 h-3.5 ${isLoadingAdminData ? 'animate-spin' : ''}`}
               />
-              <span className="hidden md:inline">Đồng bộ</span>
+              <span className="hidden lg:inline">Đồng bộ</span>
             </button>
           )}
 
@@ -964,10 +997,10 @@ export function AdminDashboard({
               type="button"
               onClick={onReplayIntro}
               title="Phát lại màn hình mở màn Saigon Editorial"
-              className="hidden md:inline-flex min-h-[38px] px-3 py-1.5 rounded-full border border-[#AD2E24]/25 bg-[#F5EFE6] hover:bg-[#EAE1D3] text-xs font-semibold text-[#AD2E24] items-center gap-1.5 transition-colors whitespace-nowrap"
+              className="hidden xl:inline-flex min-h-[38px] px-3 py-1.5 rounded-full border border-[#AD2E24]/25 bg-[#F5EFE6] hover:bg-[#EAE1D3] text-xs font-semibold text-[#AD2E24] items-center gap-1.5 transition-colors whitespace-nowrap"
             >
               <RotateCcw className="w-3.5 h-3.5 shrink-0" />
-              <span className="hidden lg:inline">Xem lại mở màn</span>
+              <span>Xem lại mở màn</span>
             </button>
           )}
 
@@ -977,7 +1010,7 @@ export function AdminDashboard({
             className="min-h-[38px] px-3.5 py-1.5 rounded-full border border-[#1E1C1A]/20 bg-white hover:bg-[#EAE1D3]/50 text-xs font-semibold text-[#1E1C1A] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
           >
             <MapPin className="w-3.5 h-3.5 text-[#EA652B]" />
-            <span className="hidden sm:inline">Về trang bản đồ</span>
+            <span className="hidden sm:inline">Về bản đồ</span>
             <span className="sm:hidden">Bản đồ</span>
           </button>
 
@@ -987,7 +1020,7 @@ export function AdminDashboard({
             className="min-h-[38px] px-3.5 py-1.5 rounded-full border border-[#AD2E24]/30 bg-[#AD2E24]/8 hover:bg-[#AD2E24]/15 text-xs font-semibold text-[#AD2E24] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
           >
             <LogOut className="w-3.5 h-3.5" />
-            <span>Đăng xuất</span>
+            <span className="hidden sm:inline">Đăng xuất</span>
           </button>
         </div>
       </header>

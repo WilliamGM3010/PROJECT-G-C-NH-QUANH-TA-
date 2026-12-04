@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
@@ -7,6 +7,8 @@ import {
   Building2,
   Check,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Copy,
   CreditCard,
@@ -16,6 +18,7 @@ import {
   Flag,
   Footprints,
   Heart,
+  Images,
   Link2,
   Loader2,
   MapPin,
@@ -33,6 +36,7 @@ import {
   VolumeX,
   Wrench,
   X,
+  ZoomIn,
 } from 'lucide-react';
 import { getLegacyDistrictForUnit } from '../data/hcmcDistrictMapping';
 import type {
@@ -135,6 +139,7 @@ export function CraftsmanProfileView({
   const [copiedShopLink, setCopiedShopLink] = useState(false);
   const [qrZoomOpen, setQrZoomOpen] = useState(false);
   const [isDownloadingQr, setIsDownloadingQr] = useState(false);
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
 
   const statusInfo = getStatusDisplay(artisan.status);
   const gmapsMotorbikeUrl = buildGoogleMapsDirectionsUrl(
@@ -157,6 +162,50 @@ export function CraftsmanProfileView({
   const hasRealCover = Boolean(artisan.customImageUrl && !artisan.hidePortrait);
   const primaryCategory = artisan.categories[0] ?? 'Sửa giày dép';
 
+  const galleryPhotos = useMemo(() => {
+    const raw = Array.isArray(artisan.galleryImages) ? artisan.galleryImages : [];
+    const seen = new Set<string>();
+    const result: string[] = [];
+    for (const item of raw) {
+      const cleaned = typeof item === 'string' ? item.trim() : '';
+      if (!cleaned || seen.has(cleaned)) continue;
+      seen.add(cleaned);
+      result.push(cleaned);
+    }
+    return result;
+  }, [artisan.galleryImages]);
+
+  const lightboxPhotos = useMemo(() => {
+    const list: Array<{ src: string; caption: string }> = [];
+    const seen = new Set<string>();
+    if (hasRealCover && artisan.customImageUrl) {
+      const coverUrl = artisan.customImageUrl.trim();
+      if (coverUrl) {
+        seen.add(coverUrl);
+        list.push({
+          src: coverUrl,
+          caption: `Ảnh chân dung / góc làm việc — ${artisan.name}`,
+        });
+      }
+    }
+    galleryPhotos.forEach((url, idx) => {
+      if (seen.has(url)) return;
+      seen.add(url);
+      list.push({
+        src: url,
+        caption: `Góc tiệm & khoảnh khắc nhỏ (${idx + 1}) — ${artisan.name}`,
+      });
+    });
+    return list;
+  }, [hasRealCover, artisan.customImageUrl, artisan.name, galleryPhotos]);
+
+  const openLightboxByUrl = (targetUrl: string) => {
+    const idx = lightboxPhotos.findIndex((item) => item.src === targetUrl);
+    if (idx >= 0) {
+      setLightboxIndex(idx);
+    }
+  };
+
   const cleanPhone = cleanPhoneForTel(artisan.phone);
   const formattedPhone = formatVietnamesePhone(artisan.phone);
   const shopUrl = buildArtisanProfileUrl(artisan.id);
@@ -169,11 +218,66 @@ export function CraftsmanProfileView({
     setCopiedPhone(false);
     setCopiedShopLink(false);
     setQrZoomOpen(false);
+    setLightboxIndex(null);
     stopVietnameseSpeech();
     return () => {
       stopVietnameseSpeech();
     };
   }, [artisan.id]);
+
+  // Lắng nghe lệnh điều khiển từ Chế độ Thuyết trình Demo Trực tiếp
+  useEffect(() => {
+    const handleDemoAction = (event: Event) => {
+      const customEvent = event as CustomEvent<{ type?: string }>;
+      const actionType = customEvent.detail?.type;
+      if (actionType === 'open-price-modal') {
+        setQrZoomOpen(false);
+        setLightboxIndex(null);
+        setPriceModalOpen(true);
+      } else if (actionType === 'close-price-modal') {
+        setPriceModalOpen(false);
+      } else if (actionType === 'close-modals') {
+        setPriceModalOpen(false);
+        setQrZoomOpen(false);
+        setLightboxIndex(null);
+      }
+    };
+    window.addEventListener('gtqt:demo-action', handleDemoAction);
+    return () => {
+      window.removeEventListener('gtqt:demo-action', handleDemoAction);
+    };
+  }, []);
+
+  // Điều hướng ảnh bằng bàn phím khi đang mở Lightbox
+  useEffect(() => {
+    if (lightboxIndex === null) return;
+    const total = lightboxPhotos.length;
+    if (total === 0) {
+      setLightboxIndex(null);
+      return;
+    }
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        setLightboxIndex(null);
+      } else if (event.key === 'ArrowRight' && total > 1) {
+        event.preventDefault();
+        event.stopPropagation();
+        setLightboxIndex((prev) => (prev === null ? 0 : (prev + 1) % total));
+      } else if (event.key === 'ArrowLeft' && total > 1) {
+        event.preventDefault();
+        event.stopPropagation();
+        setLightboxIndex((prev) =>
+          prev === null ? 0 : (prev - 1 + total) % total
+        );
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown, { capture: true });
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown, { capture: true });
+    };
+  }, [lightboxIndex, lightboxPhotos.length]);
 
   const handleCopyPhone = async () => {
     if (!formattedPhone) return;
@@ -656,16 +760,35 @@ export function CraftsmanProfileView({
           <div className="lg:col-span-5 space-y-5">
             <figure className="space-y-2.5">
               <div className="border border-[#1E1C1A]/20 bg-[#FAF6EF] p-2">
-                <RevealImage className="aspect-[4/5] sm:aspect-[4/3] lg:aspect-[4/5] w-full overflow-hidden bg-[#EAE1D3]">
-                  <ArtisanIllustration
-                    variant={artisan.illustrationVariant}
-                    customImageUrl={
-                      artisan.hidePortrait ? undefined : artisan.customImageUrl
-                    }
-                    alt={`Góc làm việc của ${artisan.name}`}
-                    className={hasRealCover ? 'editorial-film-photo' : ''}
-                  />
-                </RevealImage>
+                {hasRealCover && artisan.customImageUrl ? (
+                  <button
+                    type="button"
+                    onClick={() => openLightboxByUrl(artisan.customImageUrl!)}
+                    aria-label={`Phóng to ảnh của ${artisan.name}`}
+                    className="group relative block w-full text-left cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#19338A]"
+                  >
+                    <RevealImage className="aspect-[4/5] sm:aspect-[4/3] lg:aspect-[4/5] w-full overflow-hidden bg-[#EAE1D3]">
+                      <ArtisanIllustration
+                        variant={artisan.illustrationVariant}
+                        customImageUrl={artisan.customImageUrl}
+                        alt={`Góc làm việc của ${artisan.name}`}
+                        className="editorial-film-photo transition-transform duration-500 group-hover:scale-[1.02]"
+                      />
+                    </RevealImage>
+                    <span className="absolute bottom-2.5 right-2.5 px-2.5 py-1 bg-[#132257]/80 text-[#F5EFE6] text-[10.5px] font-sans font-semibold inline-flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                      <ZoomIn className="w-3.5 h-3.5" />
+                      <span>Xem ảnh lớn</span>
+                    </span>
+                  </button>
+                ) : (
+                  <RevealImage className="aspect-[4/5] sm:aspect-[4/3] lg:aspect-[4/5] w-full overflow-hidden bg-[#EAE1D3]">
+                    <ArtisanIllustration
+                      variant={artisan.illustrationVariant}
+                      customImageUrl={undefined}
+                      alt={`Góc làm việc của ${artisan.name}`}
+                    />
+                  </RevealImage>
+                )}
               </div>
 
               {artisan.hidePortrait ? (
@@ -783,6 +906,65 @@ export function CraftsmanProfileView({
             </aside>
           </div>
         </section>
+
+        {/* ============================================================
+            ALBUM ẢNH GÓC TIỆM & KHOẢNH KHẮC NHỎ (Chỉ hiện khi có ảnh)
+           ============================================================ */}
+        {galleryPhotos.length > 0 && (
+          <section
+            aria-label="Album ảnh góc tiệm và khoảnh khắc nhỏ"
+            className="space-y-4"
+          >
+            <div className="flex flex-wrap items-end justify-between gap-2 pb-2.5 border-b border-[#1E1C1A]/14">
+              <div className="space-y-1">
+                <p className="font-sans text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#AD2E24] inline-flex items-center gap-1.5">
+                  <Images className="w-3.5 h-3.5" />
+                  <span>ALBUM THỰC ĐỊA</span>
+                </p>
+                <h2 className="font-editorial-display text-2xl sm:text-[26px] font-bold text-[#1E1C1A] leading-tight">
+                  Góc tiệm &amp; Khoảnh khắc nhỏ
+                </h2>
+              </div>
+              <span className="font-sans text-xs text-[#5A544C] tabular-nums">
+                {galleryPhotos.length} bức ảnh · Bấm để phóng to
+              </span>
+            </div>
+
+            <div className="flex overflow-x-auto snap-x snap-mandatory gap-4 pb-2 -mx-1 px-1 md:mx-0 md:px-0 md:pb-0 md:grid md:grid-cols-3 md:overflow-visible">
+              {galleryPhotos.map((photoUrl, idx) => (
+                <button
+                  key={`${photoUrl}-${idx}`}
+                  type="button"
+                  onClick={() => openLightboxByUrl(photoUrl)}
+                  aria-label={`Xem ảnh góc tiệm số ${idx + 1} của ${artisan.name}`}
+                  className="group snap-start shrink-0 w-[76vw] sm:w-[270px] md:w-auto text-left border border-[#1E1C1A]/20 bg-[#FAF6EF] p-2 pb-3 rounded-[2px] hover:border-[#19338A] transition-colors cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#19338A]"
+                >
+                  <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#EAE1D3] border border-[#1E1C1A]/12">
+                    <img
+                      src={photoUrl}
+                      alt={`Góc tiệm & khoảnh khắc số ${idx + 1} của ${artisan.name}`}
+                      loading="lazy"
+                      decoding="async"
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover editorial-film-photo transition-transform duration-500 group-hover:scale-[1.03]"
+                    />
+                    <span className="absolute bottom-2 right-2 w-7 h-7 bg-[#132257]/78 text-[#F5EFE6] flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                      <ZoomIn className="w-3.5 h-3.5" />
+                    </span>
+                  </div>
+                  <div className="mt-2.5 px-1 flex items-center justify-between gap-2 text-[11px] text-[#5A544C]">
+                    <span className="font-serif-editorial italic truncate">
+                      Góc tiệm #{idx + 1}
+                    </span>
+                    <span className="font-mono text-[10px] uppercase tracking-wider text-[#19338A] tabular-nums shrink-0">
+                      0{idx + 1} / 0{galleryPhotos.length}
+                    </span>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
 
         <RedThreadDivider />
 
@@ -1059,6 +1241,92 @@ export function CraftsmanProfileView({
                 )}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Lightbox xem ảnh phóng to */}
+      {lightboxIndex !== null && lightboxPhotos[lightboxIndex] && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Xem ảnh phóng to — ${artisan.name}`}
+          onClick={() => setLightboxIndex(null)}
+          className="fixed inset-0 z-[1300] bg-[#132257]/90 backdrop-blur-sm flex flex-col items-center justify-center p-4 sm:p-8"
+        >
+          {/* Thanh trên Lightbox */}
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-4xl flex items-center justify-between gap-4 pb-3 text-[#F5EFE6]"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="font-mono text-xs font-bold tracking-wider tabular-nums text-[#F5EFE6]/85 shrink-0">
+                {lightboxIndex + 1} / {lightboxPhotos.length}
+              </span>
+              <span aria-hidden="true" className="text-[#F5EFE6]/35">
+                ·
+              </span>
+              <p className="font-serif-editorial italic text-xs sm:text-sm text-[#F5EFE6]/90 truncate">
+                {lightboxPhotos[lightboxIndex].caption}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setLightboxIndex(null)}
+              aria-label="Đóng trình xem ảnh"
+              className="w-10 h-10 rounded-full border border-[#F5EFE6]/30 bg-[#132257]/60 hover:bg-[#EA652B] hover:border-[#EA652B] text-[#F5EFE6] flex items-center justify-center transition-colors shrink-0"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+
+          {/* Khung ảnh trung tâm + Nút Trái / Phải */}
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative w-full max-w-4xl flex items-center justify-center"
+          >
+            {lightboxPhotos.length > 1 && (
+              <button
+                type="button"
+                onClick={() =>
+                  setLightboxIndex((prev) =>
+                    prev === null
+                      ? 0
+                      : (prev - 1 + lightboxPhotos.length) %
+                        lightboxPhotos.length
+                  )
+                }
+                aria-label="Ảnh trước"
+                className="absolute left-2 sm:-left-14 z-10 w-11 h-11 rounded-full border border-[#F5EFE6]/35 bg-[#132257]/75 hover:bg-[#EA652B] hover:border-[#EA652B] text-[#F5EFE6] flex items-center justify-center transition-colors"
+              >
+                <ChevronLeft className="w-5 h-5" />
+              </button>
+            )}
+
+            <div className="bg-[#FAF6EF] p-2 sm:p-2.5 border border-[#F5EFE6]/30 shadow-2xl max-h-[78vh] flex items-center justify-center">
+              <img
+                src={lightboxPhotos[lightboxIndex].src}
+                alt={lightboxPhotos[lightboxIndex].caption}
+                referrerPolicy="no-referrer"
+                className="max-h-[72vh] max-w-[85vw] sm:max-w-[78vw] object-contain block"
+              />
+            </div>
+
+            {lightboxPhotos.length > 1 && (
+              <button
+                type="button"
+                onClick={() =>
+                  setLightboxIndex((prev) =>
+                    prev === null ? 0 : (prev + 1) % lightboxPhotos.length
+                  )
+                }
+                aria-label="Ảnh tiếp theo"
+                className="absolute right-2 sm:-right-14 z-10 w-11 h-11 rounded-full border border-[#F5EFE6]/35 bg-[#132257]/75 hover:bg-[#EA652B] hover:border-[#EA652B] text-[#F5EFE6] flex items-center justify-center transition-colors"
+              >
+                <ChevronRight className="w-5 h-5" />
+              </button>
+            )}
           </div>
         </div>
       )}

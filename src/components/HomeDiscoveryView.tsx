@@ -159,6 +159,7 @@ export function HomeDiscoveryView({
 
   const directorySectionRef = useRef<HTMLElement | null>(null);
   const categorySectionRef = useRef<HTMLElement | null>(null);
+  const searchSectionRef = useRef<HTMLDivElement | null>(null);
 
   // Debounce 200ms cho tìm kiếm mượt mà
   useEffect(() => {
@@ -167,6 +168,38 @@ export function HomeDiscoveryView({
     }, 200);
     return () => window.clearTimeout(timer);
   }, [searchQuery]);
+
+  // Lắng nghe sự kiện từ Chế độ Thuyết trình Demo (tự điền từ khóa mẫu & cuộn tới thanh tìm kiếm)
+  useEffect(() => {
+    const handleDemoAction = (event: Event) => {
+      const customEvent = event as CustomEvent<{
+        type?: string;
+        query?: string;
+        scrollToSearch?: boolean;
+      }>;
+      const detail = customEvent.detail;
+      if (detail?.type === 'fill-search' && typeof detail.query === 'string') {
+        onSearchQueryChange(detail.query);
+        setDebouncedQuery(detail.query);
+        if (detail.scrollToSearch !== false) {
+          window.requestAnimationFrame(() => {
+            searchSectionRef.current?.scrollIntoView({
+              behavior: 'smooth',
+              block: 'center',
+            });
+          });
+        }
+      } else if (detail?.type === 'clear-search') {
+        onSearchQueryChange('');
+        setDebouncedQuery('');
+      }
+    };
+
+    window.addEventListener('gtqt:demo-action', handleDemoAction);
+    return () => {
+      window.removeEventListener('gtqt:demo-action', handleDemoAction);
+    };
+  }, [onSearchQueryChange]);
 
   const allowedUnitsForSelector = useMemo(
     () =>
@@ -342,7 +375,7 @@ export function HomeDiscoveryView({
           </div>
 
           {/* Cột phải (6/12): Cụm tìm kiếm song ngữ + Lọc Quận/168 Phường/Xã + Links + GPS */}
-          <div className="lg:col-span-6 space-y-4">
+          <div ref={searchSectionRef} className="lg:col-span-6 space-y-4">
             <form
               onSubmit={handleSearchSubmit}
               className="border border-[#1E1C1A]/24 bg-white/95 p-3.5 space-y-2.5"
