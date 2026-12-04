@@ -3184,6 +3184,80 @@ export default function App() {
     [publicArtisans, favoriteIdsSet]
   );
 
+  const firstDemoArtisan = publicArtisans[0] ?? artisans[0] ?? null;
+
+  const suppressPreloaderForDemo = useCallback(() => {
+    setIntroState((prev) => (prev.open ? { ...prev, open: false } : prev));
+  }, []);
+
+  const navigateToDemoRoute = useCallback(
+    (target: DemoRouteTarget) => {
+      switch (target) {
+        case 'home':
+          navigateToTab('home', { skipScroll: true });
+          break;
+        case 'explore':
+          setSearchQuery('');
+          setDebouncedSearchQuery('');
+          navigateToTab('explore', { artisanId: null, skipScroll: true });
+          break;
+        case 'first-artisan':
+          if (firstDemoArtisan) {
+            navigateToTab('artisan', {
+              artisanId: firstDemoArtisan.id,
+              skipScroll: true,
+            });
+          } else {
+            navigateToTab('explore', { artisanId: null, skipScroll: true });
+          }
+          break;
+        case 'news':
+          navigateToTab('news', { articleKey: null, skipScroll: true });
+          break;
+        case 'community':
+          navigateToTab('community', { skipScroll: true });
+          break;
+        case 'admin':
+          setIsAdminView(true);
+          setAdminSection('dashboard');
+          syncUrlToHistory(
+            buildRouteUrl({ isAdmin: true, adminSection: 'dashboard' }),
+            'push'
+          );
+          break;
+        case 'avatar':
+          navigateToTab('avatar', { skipScroll: true });
+          break;
+        default:
+          break;
+      }
+    },
+    [firstDemoArtisan, navigateToTab, syncUrlToHistory]
+  );
+
+  // Lắng nghe lệnh clear-search & close-modals ở cấp App cho Chế độ Thuyết trình Demo
+  useEffect(() => {
+    const handleAppDemoAction = (event: Event) => {
+      const customEvent = event as CustomEvent<{ type?: string }>;
+      const actionType = customEvent.detail?.type;
+      if (actionType === 'clear-search') {
+        setSearchQuery('');
+        setDebouncedSearchQuery('');
+      } else if (actionType === 'close-modals') {
+        setMapPriceModalOpen(false);
+        setQrModalArtisan(null);
+        setReportModalArtisan(null);
+        setBadgeModalOpen(false);
+        setSavedModalOpen(false);
+        setContributionsModalOpen(false);
+      }
+    };
+    window.addEventListener('gtqt:demo-action', handleAppDemoAction);
+    return () => {
+      window.removeEventListener('gtqt:demo-action', handleAppDemoAction);
+    };
+  }, []);
+
   // =======================================================
   // MÀN HÌNH CHỜ KHÔI PHỤC PHIÊN (NHANH, KHÔNG CHẶN KHÁCH)
   // =======================================================
@@ -3486,80 +3560,6 @@ export default function App() {
   };
 
   const isMapPage = activeTab === 'explore';
-
-  const firstDemoArtisan = publicArtisans[0] ?? artisans[0] ?? null;
-
-  const suppressPreloaderForDemo = useCallback(() => {
-    setIntroState((prev) => (prev.open ? { ...prev, open: false } : prev));
-  }, []);
-
-  const navigateToDemoRoute = useCallback(
-    (target: DemoRouteTarget) => {
-      switch (target) {
-        case 'home':
-          navigateToTab('home', { skipScroll: true });
-          break;
-        case 'explore':
-          setSearchQuery('');
-          setDebouncedSearchQuery('');
-          navigateToTab('explore', { artisanId: null, skipScroll: true });
-          break;
-        case 'first-artisan':
-          if (firstDemoArtisan) {
-            navigateToTab('artisan', {
-              artisanId: firstDemoArtisan.id,
-              skipScroll: true,
-            });
-          } else {
-            navigateToTab('explore', { artisanId: null, skipScroll: true });
-          }
-          break;
-        case 'news':
-          navigateToTab('news', { articleKey: null, skipScroll: true });
-          break;
-        case 'community':
-          navigateToTab('community', { skipScroll: true });
-          break;
-        case 'admin':
-          setIsAdminView(true);
-          setAdminSection('dashboard');
-          syncUrlToHistory(
-            buildRouteUrl({ isAdmin: true, adminSection: 'dashboard' }),
-            'push'
-          );
-          break;
-        case 'avatar':
-          navigateToTab('avatar', { skipScroll: true });
-          break;
-        default:
-          break;
-      }
-    },
-    [firstDemoArtisan, navigateToTab, syncUrlToHistory]
-  );
-
-  // Lắng nghe lệnh clear-search & close-modals ở cấp App cho Chế độ Thuyết trình Demo
-  useEffect(() => {
-    const handleAppDemoAction = (event: Event) => {
-      const customEvent = event as CustomEvent<{ type?: string }>;
-      const actionType = customEvent.detail?.type;
-      if (actionType === 'clear-search') {
-        setSearchQuery('');
-        setDebouncedSearchQuery('');
-      } else if (actionType === 'close-modals') {
-        setMapPriceModalOpen(false);
-        setQrModalArtisan(null);
-        setReportModalArtisan(null);
-        setBadgeModalOpen(false);
-        setSavedModalOpen(false);
-        setContributionsModalOpen(false);
-      }
-    };
-    window.addEventListener('gtqt:demo-action', handleAppDemoAction);
-    return () => {
-      window.removeEventListener('gtqt:demo-action', handleAppDemoAction);
-    };
-  }, []);
 
   return (
     <DemoPresentationProvider
