@@ -58,7 +58,7 @@ interface ArtisanMapProps {
   onClearRoute: () => void;
 }
 
-type BasemapId = 'voyager' | 'esri' | 'osm';
+type BasemapId = 'esri_topo' | 'esri_street' | 'osm';
 
 interface BasemapConfig {
   id: BasemapId;
@@ -70,33 +70,31 @@ interface BasemapConfig {
 }
 
 const BASEMAP_PROVIDERS: Record<BasemapId, BasemapConfig> = {
-  voyager: {
-    id: 'voyager',
-    label: 'Sáng tạp chí',
-    subtitle: 'CartoDB Voyager',
-    url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
+  esri_topo: {
+    id: 'esri_topo',
+    label: 'Tạp chí dịu mắt',
+    subtitle: 'Esri World Topo',
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
     options: {
-      subdomains: 'abcd',
       maxZoom: 19,
-      attribution:
-        '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
+      attribution: '&copy; Esri &mdash; OpenStreetMap contributors',
     },
-    nextFallback: 'esri',
+    nextFallback: 'osm',
   },
-  esri: {
-    id: 'esri',
-    label: 'Chi tiết đường phố',
-    subtitle: 'Esri Street Map',
+  esri_street: {
+    id: 'esri_street',
+    label: 'Đường phố rõ nét',
+    subtitle: 'Esri World Street',
     url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
     options: {
       maxZoom: 19,
-      attribution: 'Tiles &copy; Esri &mdash; Source: Esri, HERE, Garmin',
+      attribution: '&copy; Esri &mdash; OpenStreetMap contributors',
     },
     nextFallback: 'osm',
   },
   osm: {
     id: 'osm',
-    label: 'Tiêu chuẩn',
+    label: 'OpenStreetMap chuẩn',
     subtitle: 'OpenStreetMap',
     url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
     options: {
@@ -107,7 +105,7 @@ const BASEMAP_PROVIDERS: Record<BasemapId, BasemapConfig> = {
   },
 };
 
-const BASEMAP_ORDER: BasemapId[] = ['voyager', 'esri', 'osm'];
+const BASEMAP_ORDER: BasemapId[] = ['esri_topo', 'esri_street', 'osm'];
 
 function getCategoryPinColor(category: CraftCategory): string {
   switch (category) {
@@ -311,7 +309,7 @@ export const ArtisanMap = memo(function ArtisanMap({
   const routeLayerRef = useRef<L.LayerGroup | null>(null);
   const onSelectRef = useRef(onSelectArtisan);
 
-  const [activeBasemap, setActiveBasemap] = useState<BasemapId>('voyager');
+  const [activeBasemap, setActiveBasemap] = useState<BasemapId>('esri_topo');
   const [basemapMenuOpen, setBasemapMenuOpen] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [voiceError, setVoiceError] = useState<string | null>(null);
@@ -761,7 +759,7 @@ export const ArtisanMap = memo(function ArtisanMap({
           </div>
         )}
 
-        {/* Nút nhỏ đổi nền bản đồ (Sáng tạp chí / Chi tiết đường phố / Tiêu chuẩn) */}
+        {/* Nút nhỏ đổi nền bản đồ (Tạp chí dịu mắt / Đường phố rõ nét / OpenStreetMap chuẩn) */}
         <div className="pointer-events-auto relative flex items-center justify-end">
           {basemapMenuOpen && (
             <div
