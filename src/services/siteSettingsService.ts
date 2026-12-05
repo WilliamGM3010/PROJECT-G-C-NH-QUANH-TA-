@@ -2,8 +2,15 @@ import { isSupabaseConfigured, supabase } from '../supabaseClient';
 
 const AVATAR_FEATURE_KEY = 'avatar_feature';
 const BG_MUSIC_KEY = 'bg_music';
+const MAP_TILE_STYLE_KEY = 'map_tile_style';
 const AVATAR_LOCAL_STORAGE_KEY = 'gtqt_site_setting_avatar_feature_v1';
 const BG_MUSIC_LOCAL_STORAGE_KEY = 'gtqt_site_setting_bg_music_v1';
+export const MAP_TILE_STYLE_STORAGE_KEY = 'gtqt_map_tile_style';
+export const MAP_TILE_STYLE_CHANGE_EVENT = 'gtqt:map-tile-style-change';
+
+export type MapTileStyle = 'esri_street' | 'esri_topo' | 'osm';
+
+export const DEFAULT_MAP_TILE_STYLE: MapTileStyle = 'esri_street';
 
 interface LocalAvatarFeatureCache {
   enabled: boolean;
@@ -337,6 +344,146 @@ export async function saveBgMusicSettings(
       ok: true,
       savedToDb: false,
       settings: sanitized,
+      error: err instanceof Error ? err.message : 'Lỗi kết nối mạng',
+    };
+  }
+}
+
+export function sanitizeMapTileStyle(raw: unknown): MapTileStyle {
+  if (raw === 'esri_street' || raw === 'esri_topo' || raw === 'osm') {
+    return raw;
+  }
+  if (raw && typeof raw === 'object') {
+    const obj = raw as Record<string, unknown>;
+    const candidate = obj.style ?? obj.map_tile_style ?? obj.value;
+    if (
+      candidate === 'esri_street' ||
+      candidate === 'esri_topo' ||
+      candidate === 'osm'
+    ) {
+      return candidate;
+    }
+  }
+  return DEFAULT_MAP_TILE_STYLE;
+}
+
+export function readCachedMapTileStyle(): MapTileStyle {
+  if (typeof window === 'undefined') return DEFAULT_MAP_TILE_STYLE;
+  try {
+    const raw = window.localStorage.getItem(MAP_TILE_STYLE_STORAGE_KEY);
+    if (!raw) return DEFAULT_MAP_TILE_STYLE;
+    return sanitizeMapTileStyle(raw);
+  } catch {
+    return DEFAULT_MAP_TILE_STYLE;
+  }
+}
+
+export function writeCachedMapTileStyle(style: MapTileStyle): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(MAP_TILE_STYLE_STORAGE_KEY, style);
+  } catch {
+    // Bỏ qua nếu trình duyệt chặn localStorage
+  }
+  window.dispatchEvent(
+    new CustomEvent<{ style: MapTileStyle }>(MAP_TILE_STYLE_CHANGE_EVENT, {
+      detail: { style },
+    })
+  );
+}
+
+/**
+ * Đọc cấu hình nền bản đồ mặc định từ Supabase `site_settings` (`key = 'map_tile_style'`),
+ * có fallback `localStorage` (`gtqt_map_tile_style`) và mặc định `'esri_street'`.
+ */
+export async function loadMapTileStyle(): Promise<{
+  style: MapTileStyle;
+  source: 'supabase' | 'local' | 'default';
+}> {
+  if (!isSupabaseConfigured || !supabase) {
+    const cached =
+      typeof window !== 'undefined'
+        ? window.localStorage.getItem(MAP_TILE_STYLE_STORAGE_KEY)
+        : null;
+    return {
+      style: cached ? sanitizeMapTileStyle(cached) : DEFAULT_MAP_TILE_STYLE,
+      source: cached ? 'local' : 'default',
+    };
+  }
+
+  try {
+    const { data, error } = await supabase
+      .from('site_settings')
+      .select('value')
+      .eq('key', MAP_TILE_STYLE_KEY)
+      .maybeSingle();
+
+    if (error) {
+      if (isMissingTableError(error)) {
+        return { style: readCachedMapTileStyle(), source: 'local' };
+      }
+      return { style: readCachedMapTileStyle(), source: 'local' };
+    }
+
+    if (!data) {
+      return { style: readCachedMapTileStyle(), source: 'default' };
+    }
+
+    const rawValue = (data as { value?: unknown }).value;
+    const style = sanitizeMapTileStyle(rawValue);
+    try {
+      window.localStorage.setItem(MAP_TILE_STYLE_STORAGE_KEY, style);
+    } catch {
+      // Bỏ qua
+    }
+    return { style, source: 'supabase' };
+  } catch {
+    return { style: readCachedMapTileStyle(), source: 'local' };
+  }
+}
+
+/**
+ * Lưu cấu hình nền bản đồ mặc định toàn hệ thống lên Supabase `site_settings` (`key = 'map_tile_style'`),
+ * đồng thời cập nhật `localStorage` và phát sự kiện đồng bộ tức thời cho `/ban-do`.
+ */
+export async function saveMapTileStyle(input: MapTileStyle): Promise<{
+  ok: boolean;
+  savedToDb: boolean;
+  style: MapTileStyle;
+  error?: string;
+}> {
+  const sanitized = sanitizeMapTileStyle(input);
+  writeCachedMapTileStyle(sanitized);
+
+  if (!isSupabaseConfigured || !supabase) {
+    return { ok: true, savedToDb: false, style: sanitized };
+  }
+
+  try {
+    const { error } = await supabase.from('site_settings').upsert(
+      {
+        key: MAP_TILE_STYLE_KEY,
+        value: { style: sanitized },
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'key' }
+    );
+
+    if (error) {
+      return {
+        ok: true,
+        savedToDb: false,
+        style: sanitized,
+        error: error.message,
+      };
+    }
+
+    return { ok: true, savedToDb: true, style: sanitized };
+  } catch (err) {
+    return {
+      ok: true,
+      savedToDb: false,
+      style: sanitized,
       error: err instanceof Error ? err.message : 'Lỗi kết nối mạng',
     };
   }

@@ -3,11 +3,9 @@ import L from 'leaflet';
 import {
   Bike,
   Bus,
-  Check,
   Crosshair,
   ExternalLink,
   Footprints,
-  Layers,
   Loader2,
   MapPin,
   Minus,
@@ -19,6 +17,14 @@ import {
 } from 'lucide-react';
 import { HCMC_DEFAULT_CENTER } from '../data/artisans';
 import { getBusSuggestionForArtisan } from '../data/hcmcDistrictMapping';
+import {
+  loadMapTileStyle,
+  MAP_TILE_STYLE_CHANGE_EVENT,
+  MAP_TILE_STYLE_STORAGE_KEY,
+  readCachedMapTileStyle,
+  sanitizeMapTileStyle,
+  type MapTileStyle,
+} from '../services/siteSettingsService';
 import type {
   Artisan,
   CraftCategory,
@@ -58,35 +64,33 @@ interface ArtisanMapProps {
   onClearRoute: () => void;
 }
 
-type BasemapId = 'esri_topo' | 'esri_street' | 'osm';
+type BasemapId = MapTileStyle;
 
 interface BasemapConfig {
   id: BasemapId;
-  label: string;
-  subtitle: string;
   url: string;
   options: L.TileLayerOptions;
   nextFallback?: BasemapId;
 }
 
 const BASEMAP_PROVIDERS: Record<BasemapId, BasemapConfig> = {
-  esri_topo: {
-    id: 'esri_topo',
-    label: 'Tạp chí dịu mắt',
-    subtitle: 'Esri World Topo',
-    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
+  esri_street: {
+    id: 'esri_street',
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
     options: {
+      detectRetina: true,
+      maxNativeZoom: 18,
       maxZoom: 19,
       attribution: '&copy; Esri &mdash; OpenStreetMap contributors',
     },
     nextFallback: 'osm',
   },
-  esri_street: {
-    id: 'esri_street',
-    label: 'Đường phố rõ nét',
-    subtitle: 'Esri World Street',
-    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+  esri_topo: {
+    id: 'esri_topo',
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
     options: {
+      detectRetina: true,
+      maxNativeZoom: 18,
       maxZoom: 19,
       attribution: '&copy; Esri &mdash; OpenStreetMap contributors',
     },
@@ -94,18 +98,16 @@ const BASEMAP_PROVIDERS: Record<BasemapId, BasemapConfig> = {
   },
   osm: {
     id: 'osm',
-    label: 'OpenStreetMap chuẩn',
-    subtitle: 'OpenStreetMap',
     url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
     options: {
+      detectRetina: true,
+      maxNativeZoom: 18,
       maxZoom: 19,
       attribution:
         '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     },
   },
 };
-
-const BASEMAP_ORDER: BasemapId[] = ['esri_topo', 'esri_street', 'osm'];
 
 function getCategoryPinColor(category: CraftCategory): string {
   switch (category) {
@@ -309,10 +311,44 @@ export const ArtisanMap = memo(function ArtisanMap({
   const routeLayerRef = useRef<L.LayerGroup | null>(null);
   const onSelectRef = useRef(onSelectArtisan);
 
-  const [activeBasemap, setActiveBasemap] = useState<BasemapId>('esri_topo');
-  const [basemapMenuOpen, setBasemapMenuOpen] = useState(false);
+  const [activeBasemap, setActiveBasemap] = useState<BasemapId>(() =>
+    readCachedMapTileStyle()
+  );
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [voiceError, setVoiceError] = useState<string | null>(null);
+
+  // Tự động đọc cấu hình nền bản đồ từ Supabase site_settings & lắng nghe đồng bộ tức thời từ /quan-tri
+  useEffect(() => {
+    let cancelled = false;
+    void loadMapTileStyle().then(({ style }) => {
+      if (!cancelled) {
+        autoFailedBasemapsRef.current.clear();
+        setActiveBasemap(style);
+      }
+    });
+
+    const handleStyleEvent = (event: Event) => {
+      const customEvent = event as CustomEvent<{ style?: unknown }>;
+      const nextStyle = sanitizeMapTileStyle(customEvent.detail?.style);
+      autoFailedBasemapsRef.current.clear();
+      setActiveBasemap(nextStyle);
+    };
+
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key === MAP_TILE_STYLE_STORAGE_KEY && event.newValue) {
+        autoFailedBasemapsRef.current.clear();
+        setActiveBasemap(sanitizeMapTileStyle(event.newValue));
+      }
+    };
+
+    window.addEventListener(MAP_TILE_STYLE_CHANGE_EVENT, handleStyleEvent);
+    window.addEventListener('storage', handleStorage);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(MAP_TILE_STYLE_CHANGE_EVENT, handleStyleEvent);
+      window.removeEventListener('storage', handleStorage);
+    };
+  }, []);
 
   useEffect(() => {
     onSelectRef.current = onSelectArtisan;
@@ -758,72 +794,6 @@ export const ArtisanMap = memo(function ArtisanMap({
             </button>
           </div>
         )}
-
-        {/* Nút nhỏ đổi nền bản đồ (Tạp chí dịu mắt / Đường phố rõ nét / OpenStreetMap chuẩn) */}
-        <div className="pointer-events-auto relative flex items-center justify-end">
-          {basemapMenuOpen && (
-            <div
-              role="menu"
-              aria-label="Chọn kiểu nền bản đồ"
-              className="absolute right-12 bottom-0 w-48 bg-[#F5EFE6] border border-[#1E1C1A]/22 rounded-xl shadow-[0_10px_28px_rgba(30,28,26,0.18)] p-1.5 space-y-0.5"
-            >
-              <p className="px-2.5 pt-1 pb-1.5 text-[10px] font-bold uppercase tracking-[0.12em] text-[#5E5A54] border-b border-[#1E1C1A]/12">
-                Nền bản đồ
-              </p>
-              {BASEMAP_ORDER.map((id) => {
-                const item = BASEMAP_PROVIDERS[id];
-                const isSelected = activeBasemap === id;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    role="menuitemradio"
-                    aria-checked={isSelected}
-                    onClick={() => {
-                      autoFailedBasemapsRef.current.clear();
-                      setActiveBasemap(id);
-                      setBasemapMenuOpen(false);
-                    }}
-                    className={`w-full px-2.5 py-2 rounded-lg text-left flex items-center justify-between gap-2 transition-colors ${
-                      isSelected
-                        ? 'bg-[#19338A] text-[#F5EFE6]'
-                        : 'text-[#1E1C1A] hover:bg-[#EAE1D3]'
-                    }`}
-                  >
-                    <span className="min-w-0">
-                      <span className="block text-xs font-semibold leading-tight">
-                        {item.label}
-                      </span>
-                      <span
-                        className={`block text-[10px] mt-0.5 leading-tight ${
-                          isSelected ? 'text-[#F5EFE6]/78' : 'text-[#5E5A54]'
-                        }`}
-                      >
-                        {item.subtitle}
-                      </span>
-                    </span>
-                    {isSelected && <Check className="w-3.5 h-3.5 shrink-0" />}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          <button
-            type="button"
-            onClick={() => setBasemapMenuOpen((prev) => !prev)}
-            aria-label="Đổi nền bản đồ"
-            aria-expanded={basemapMenuOpen}
-            title={`Nền bản đồ: ${BASEMAP_PROVIDERS[activeBasemap].label}`}
-            className={`w-10 h-10 rounded-full border inline-flex items-center justify-center transition-colors duration-150 shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#19338A] ${
-              basemapMenuOpen
-                ? 'bg-[#19338A] text-[#F5EFE6] border-[#19338A]'
-                : 'bg-[#F5EFE6] text-[#1E1C1A] border-[#1E1C1A]/20 hover:border-[#19338A] hover:text-[#19338A]'
-            }`}
-          >
-            <Layers className="w-4 h-4" />
-          </button>
-        </div>
 
         {/* Nút định vị GPS tròn tối giản */}
         <button

@@ -164,9 +164,10 @@
   z-index: 1;
 }
 
-/* Warm-paper filter applied STRICTLY to map tiles — never markers or popups */
+/* Giữ lớp nền bản đồ sắc nét, không làm mờ hay bạc màu */
 .leaflet-tile-pane {
-  filter: saturate(30%) sepia(10%) brightness(104%) contrast(95%);
+  opacity: 1;
+  filter: contrast(1.06) saturate(1.08);
 }
 
 .artisan-div-icon {

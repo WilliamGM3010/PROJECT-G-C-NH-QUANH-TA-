@@ -58,7 +58,11 @@ import { GTQT_LOGO_SRC } from '../data/team';
 import {
   DEFAULT_BG_MUSIC_SETTINGS,
   extractYoutubePlaylistId,
+  loadMapTileStyle,
+  readCachedMapTileStyle,
+  saveMapTileStyle,
   type BgMusicSettings,
+  type MapTileStyle,
 } from '../services/siteSettingsService';
 import type {
   AdminAccount,
@@ -357,6 +361,57 @@ export function AdminDashboard({
       playlistId: extractedId,
       defaultVolume: Math.max(0, Math.min(100, Math.round(musicVolumeDraft))),
     });
+  };
+
+  // Cài đặt Nền bản đồ mặc định toàn hệ thống (site_settings key = 'map_tile_style')
+  const [savedMapTileStyle, setSavedMapTileStyle] = useState<MapTileStyle>(() =>
+    readCachedMapTileStyle()
+  );
+  const [mapTileStyleDraft, setMapTileStyleDraft] = useState<MapTileStyle>(() =>
+    readCachedMapTileStyle()
+  );
+  const [isUpdatingMapTileStyle, setIsUpdatingMapTileStyle] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    void loadMapTileStyle().then(({ style }) => {
+      if (!cancelled) {
+        setSavedMapTileStyle(style);
+        setMapTileStyleDraft(style);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const handleSaveMapTileStyle = async () => {
+    if (!isSuperAdmin) {
+      onNotify('Chỉ Super Admin mới có quyền thay đổi nền bản đồ mặc định.');
+      return;
+    }
+    setIsUpdatingMapTileStyle(true);
+    try {
+      const result = await saveMapTileStyle(mapTileStyleDraft);
+      setSavedMapTileStyle(result.style);
+      setMapTileStyleDraft(result.style);
+      const labelMap: Record<MapTileStyle, string> = {
+        esri_street: 'Đường phố rõ nét',
+        esri_topo: 'Địa hình dịu nhẹ',
+        osm: 'OpenStreetMap chuẩn',
+      };
+      if (result.savedToDb) {
+        onNotify(
+          `Đã lưu & đồng bộ nền bản đồ mặc định: ${labelMap[result.style]}!`
+        );
+      } else {
+        onNotify(
+          `Đã áp dụng nền bản đồ "${labelMap[result.style]}" trên thiết bị này (chưa đồng bộ được bảng site_settings).`
+        );
+      }
+    } finally {
+      setIsUpdatingMapTileStyle(false);
+    }
   };
 
   // Quản lý thợ: tìm kiếm, lọc trạng thái & lọc hồ sơ quá hạn > 30 ngày
@@ -1617,6 +1672,144 @@ export function AdminDashboard({
                       </span>
                     </div>
                   )}
+                </div>
+
+                {/* Cài đặt Nền bản đồ mặc định toàn hệ thống (map_tile_style) */}
+                <div className="pt-4 mt-2 border-t border-dashed border-[#E6D5C3] space-y-3.5">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-[#162442]">
+                          <Layers className="w-4 h-4 text-[#1B3B82] shrink-0" />
+                          <span>Nền bản đồ mặc định toàn hệ thống</span>
+                        </span>
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#EEF2FA] text-[#1B3B82] border border-[#1B3B82]/25 text-[11px] font-bold">
+                          <span>
+                            {savedMapTileStyle === 'esri_street'
+                              ? 'Đường phố rõ nét'
+                              : savedMapTileStyle === 'esri_topo'
+                                ? 'Địa hình dịu nhẹ'
+                                : 'OpenStreetMap chuẩn'}
+                          </span>
+                        </span>
+                      </div>
+                      <p className="text-xs text-[#5C564E] leading-relaxed">
+                        Đồng bộ tức thời nguồn bản đồ miễn phí (không cần API
+                        key) cho trang{' '}
+                        <code className="font-mono text-xs text-[#1B3B82]">
+                          /ban-do
+                        </code>{' '}
+                        và tự động dự phòng sang OpenStreetMap nếu mạng phòng
+                        học bị chặn.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl bg-[#FDF8F2] border border-[#E6D5C3] p-3.5 sm:p-4 space-y-3.5">
+                    <div
+                      role="radiogroup"
+                      aria-label="Chọn nền bản đồ mặc định toàn hệ thống"
+                      className="grid grid-cols-1 sm:grid-cols-3 gap-2.5"
+                    >
+                      {(
+                        [
+                          {
+                            id: 'esri_street' as MapTileStyle,
+                            title: 'Đường phố rõ nét',
+                            tag: 'Mặc định · Khuyên dùng',
+                            desc: 'Esri World Street · Hiện rõ đường phố và hẻm TP.HCM',
+                          },
+                          {
+                            id: 'esri_topo' as MapTileStyle,
+                            title: 'Địa hình dịu nhẹ',
+                            tag: 'Esri World Topo',
+                            desc: 'Tông màu tạp chí dịu mắt, cân bằng mảng xanh & kênh rạch',
+                          },
+                          {
+                            id: 'osm' as MapTileStyle,
+                            title: 'OpenStreetMap chuẩn',
+                            tag: 'Bản đồ cộng đồng',
+                            desc: 'Nguồn mở tiêu chuẩn quốc tế, chi tiết tên tòa nhà & trường học',
+                          },
+                        ] as const
+                      ).map((opt) => {
+                        const selected = mapTileStyleDraft === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            role="radio"
+                            aria-checked={selected}
+                            disabled={!isSuperAdmin || isUpdatingMapTileStyle}
+                            onClick={() => setMapTileStyleDraft(opt.id)}
+                            className={`text-left p-3 rounded-xl border transition-all disabled:cursor-default ${
+                              selected
+                                ? 'bg-[#19338A] text-[#F5EFE6] border-[#19338A] shadow-xs'
+                                : 'bg-white text-[#162442] border-[#DFCBB5] hover:border-[#19338A]/60'
+                            }`}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <span className="text-xs sm:text-[13px] font-bold leading-snug">
+                                {opt.title}
+                              </span>
+                              {selected && (
+                                <CheckCircle2 className="w-4 h-4 text-[#EA652B] shrink-0" />
+                              )}
+                            </div>
+                            <p
+                              className={`font-mono text-[10px] font-semibold mt-0.5 ${
+                                selected
+                                  ? 'text-[#F5EFE6]/80'
+                                  : 'text-[#AD2E24]'
+                              }`}
+                            >
+                              {opt.tag}
+                            </p>
+                            <p
+                              className={`text-[11px] leading-relaxed mt-1.5 ${
+                                selected
+                                  ? 'text-[#F5EFE6]/88'
+                                  : 'text-[#5C564E]'
+                              }`}
+                            >
+                              {opt.desc}
+                            </p>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {isSuperAdmin && (
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-[#E6D5C3]/70">
+                        <p className="text-[11px] text-[#5C564E] leading-relaxed">
+                          Sau khi bấm lưu, bản đồ tại{' '}
+                          <strong className="font-semibold text-[#162442]">
+                            /ban-do
+                          </strong>{' '}
+                          sẽ tự chuyển nền ngay lập tức mà không cần tải lại mã
+                          nguồn.
+                        </p>
+                        <button
+                          type="button"
+                          disabled={isUpdatingMapTileStyle}
+                          onClick={() => void handleSaveMapTileStyle()}
+                          className="min-h-[40px] px-4 py-2 rounded-xl bg-[#19338A] hover:bg-[#132257] disabled:opacity-60 text-white text-xs font-bold inline-flex items-center justify-center gap-2 shrink-0 transition-colors shadow-xs"
+                        >
+                          {isUpdatingMapTileStyle ? (
+                            <>
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              <span>Đang lưu...</span>
+                            </>
+                          ) : (
+                            <>
+                              <Save className="w-3.5 h-3.5" />
+                              <span>Lưu cấu hình nền bản đồ</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 </div>
               </section>
             )}
