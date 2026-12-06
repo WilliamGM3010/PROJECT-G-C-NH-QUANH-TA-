@@ -9,6 +9,14 @@ import {
   type ReactNode,
 } from 'react';
 import {
+  getElementTargetPoint,
+  scrollElementIntoViewForDemo,
+  simulateTyping,
+  waitDemoMs,
+  waitForVisibleElement,
+} from '../utils/demoAutomation';
+import { setDemoSandboxActive } from '../utils/demoSandbox';
+import {
   getPreferredRecordingFormat,
   isTabVideoRecordingSupported,
   TabVideoRecorder,
@@ -19,15 +27,21 @@ export const DEMO_ACTION_EVENT = 'gtqt:demo-action';
 export type DemoActionDetail =
   | { type: 'fill-search'; query: string; scrollToSearch?: boolean }
   | { type: 'clear-search' }
+  | { type: 'reset-map-filters' }
   | { type: 'open-price-modal' }
   | { type: 'close-price-modal' }
   | { type: 'close-modals' }
   | { type: 'open-first-article' }
-  | { type: 'close-article' };
+  | { type: 'close-article' }
+  | { type: 'ensure-demo-pending' }
+  | { type: 'admin-open-pending-tab' }
+  | { type: 'cleanup-demo-sandbox' };
 
 export function dispatchDemoAction(detail: DemoActionDetail): void {
   if (typeof window === 'undefined') return;
-  window.dispatchEvent(new CustomEvent<DemoActionDetail>(DEMO_ACTION_EVENT, { detail }));
+  window.dispatchEvent(
+    new CustomEvent<DemoActionDetail>(DEMO_ACTION_EVENT, { detail })
+  );
 }
 
 export type DemoRouteTarget =
@@ -59,6 +73,66 @@ export interface DemoStepConfig {
   searchPresets?: string[];
   videoSpec?: DemoStepVideoSpec;
 }
+
+export type InteractiveSceneNumber = 1 | 2 | 3 | 4;
+
+export interface InteractiveSceneConfig {
+  sceneNumber: InteractiveSceneNumber;
+  shortLabel: string;
+  title: string;
+  subtitle: string;
+  routeDisplay: string;
+  filenameBase: string;
+  estimatedDurationMs: number;
+  durationLabel: string;
+}
+
+export const INTERACTIVE_DEMO_SCENES: InteractiveSceneConfig[] = [
+  {
+    sceneNumber: 1,
+    shortLabel: 'Cảnh 1',
+    title: 'Tìm & lọc trên Bản đồ thợ',
+    subtitle:
+      'Tự gõ "sửa khóa" → bấm lọc danh mục → bấm thẻ tiệm đầu tiên mở chi tiết & dịch chuyển bản đồ.',
+    routeDisplay: '/ban-do',
+    filenameBase: 'GTQT-Canh-01-Tim-loc-Ban-do',
+    estimatedDurationMs: 9500,
+    durationLabel: '~9.5s',
+  },
+  {
+    sceneNumber: 2,
+    shortLabel: 'Cảnh 2',
+    title: 'Gửi lời khen / cảm ơn thợ',
+    subtitle:
+      'Cuộn tới Góc khen ngợi → tự gõ lời cảm ơn → bấm Gửi → hiện toast & hiển thị ngay lên danh sách (Sandbox).',
+    routeDisplay: '/tho/:id',
+    filenameBase: 'GTQT-Canh-02-Gui-loi-khen',
+    estimatedDurationMs: 9500,
+    durationLabel: '~9.5s',
+  },
+  {
+    sceneNumber: 3,
+    shortLabel: 'Cảnh 3',
+    title: 'Tự điền Form Đề xuất góc thợ mới',
+    subtitle:
+      'Mở form đề xuất → tự gõ "Góc sửa giày Chú Bảy", chọn Sửa giày dép, dán link Maps tự định vị → bấm Gửi (Sandbox).',
+    routeDisplay: '/cong-dong',
+    filenameBase: 'GTQT-Canh-03-De-xuat-Goc-tho',
+    estimatedDurationMs: 14500,
+    durationLabel: '~14.5s',
+  },
+  {
+    sceneNumber: 4,
+    shortLabel: 'Cảnh 4',
+    title: 'Duyệt cộng đồng trên Quản trị',
+    subtitle:
+      'Mở mục Duyệt cộng đồng → hiện mục demo vừa tạo → con trỏ bấm "Duyệt hiển thị" → chuyển trạng thái Đã duyệt (Sandbox).',
+    routeDisplay: '/quan-tri',
+    filenameBase: 'GTQT-Canh-04-Duyet-Cong-dong',
+    estimatedDurationMs: 8500,
+    durationLabel: '~8.5s',
+  },
+];
 
 export const DEMO_STEPS: DemoStepConfig[] = [
   {
@@ -254,8 +328,21 @@ export const VIDEO_RECORDABLE_STEPS = DEMO_STEPS.filter(
 
 export type StepRecordingStatus = 'idle' | 'recording' | 'done' | 'error';
 
+export interface DemoCursorState {
+  visible: boolean;
+  x: number;
+  y: number;
+  clickTick: number;
+  label?: string;
+}
+
 export interface DemoPresentationContextValue {
   isDemoActive: boolean;
+  isDemoSandbox: boolean;
+  isCleanRecordMode: boolean;
+  setCleanRecordMode: (clean: boolean) => void;
+  toggleCleanRecordMode: () => void;
+  demoCursor: DemoCursorState;
   currentStepIndex: number;
   currentStep: DemoStepConfig;
   totalSteps: number;
@@ -271,7 +358,13 @@ export interface DemoPresentationContextValue {
   toggleHudHidden: () => void;
   setHudHidden: (hidden: boolean) => void;
   triggerSearchPreset: (query: string) => void;
-  // Xuất Video Demo từng bước
+  // 4 Cảnh tương tác thật (Con trỏ ảo + Auto-typist + Sandbox)
+  activeSceneNumber: InteractiveSceneNumber | null;
+  scenePlaybackMode: 'idle' | 'full' | 'single';
+  playFullInteractiveScenes: () => Promise<void>;
+  playInteractiveScene: (sceneNumber: InteractiveSceneNumber) => Promise<void>;
+  stopInteractiveScenes: () => void;
+  // Xuất Video Demo (4 cảnh Canva + 9 bước thuyết trình)
   isVideoExportSupported: boolean;
   preferredVideoExt: 'mp4' | 'webm';
   preferredVideoLabel: string;
@@ -281,13 +374,16 @@ export interface DemoPresentationContextValue {
   hideHudWhileRecording: boolean;
   setHideHudWhileRecording: (hidden: boolean) => void;
   isRecording: boolean;
-  recordingMode: 'idle' | 'single' | 'batch';
+  recordingMode: 'idle' | 'single' | 'batch' | 'canva-single' | 'canva-batch';
   recordingStepNumber: number | null;
   recordingProgressPct: number;
   recordingRemainingSec: number;
   stepRecordingStatuses: Record<number, StepRecordingStatus>;
+  sceneRecordingStatuses: Record<number, StepRecordingStatus>;
   startBatchRecording: () => Promise<void>;
   recordSingleStep: (stepNumber: number) => Promise<void>;
+  startCanvaScenesBatchRecording: () => Promise<void>;
+  recordSingleCanvaScene: (sceneNumber: InteractiveSceneNumber) => Promise<void>;
   stopRecording: () => void;
 }
 
@@ -309,24 +405,6 @@ function isEditableElement(target: EventTarget | null): boolean {
   return Boolean(target.isContentEditable);
 }
 
-function waitMs(ms: number, signal?: AbortSignal): Promise<boolean> {
-  return new Promise((resolve) => {
-    if (signal?.aborted) {
-      resolve(false);
-      return;
-    }
-    const timer = window.setTimeout(() => {
-      signal?.removeEventListener('abort', onAbort);
-      resolve(true);
-    }, ms);
-    const onAbort = () => {
-      window.clearTimeout(timer);
-      resolve(false);
-    };
-    signal?.addEventListener('abort', onAbort, { once: true });
-  });
-}
-
 function smoothScrollToY(y: number): void {
   if (typeof window === 'undefined') return;
   try {
@@ -346,16 +424,31 @@ export function DemoPresentationProvider({
   const [isDemoActive, setIsDemoActive] = useState(false);
   const [currentStepIndex, setCurrentStepIndex] = useState(0);
   const [isHudHidden, setIsHudHidden] = useState(false);
+  const [isCleanRecordMode, setIsCleanRecordMode] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [activeSearchPreset, setActiveSearchPreset] = useState('hở keo');
 
-  // Trạng thái xuất Video Demo từng tính năng
+  // Trạng thái Con trỏ ảo & 4 Cảnh tương tác Sandbox
+  const [demoCursor, setDemoCursor] = useState<DemoCursorState>({
+    visible: false,
+    x: 420,
+    y: 260,
+    clickTick: 0,
+    label: undefined,
+  });
+  const [activeSceneNumber, setActiveSceneNumber] =
+    useState<InteractiveSceneNumber | null>(null);
+  const [scenePlaybackMode, setScenePlaybackMode] = useState<
+    'idle' | 'full' | 'single'
+  >('idle');
+
+  // Trạng thái xuất Video Demo (9 bước & 4 cảnh Canva)
   const [isVideoExportModalOpen, setIsVideoExportModalOpen] = useState(false);
   const [hideHudWhileRecording, setHideHudWhileRecording] = useState(true);
   const [isRecording, setIsRecording] = useState(false);
-  const [recordingMode, setRecordingMode] = useState<'idle' | 'single' | 'batch'>(
-    'idle'
-  );
+  const [recordingMode, setRecordingMode] = useState<
+    'idle' | 'single' | 'batch' | 'canva-single' | 'canva-batch'
+  >('idle');
   const [recordingStepNumber, setRecordingStepNumber] = useState<number | null>(
     null
   );
@@ -364,13 +457,25 @@ export function DemoPresentationProvider({
   const [stepRecordingStatuses, setStepRecordingStatuses] = useState<
     Record<number, StepRecordingStatus>
   >({});
+  const [sceneRecordingStatuses, setSceneRecordingStatuses] = useState<
+    Record<number, StepRecordingStatus>
+  >({});
 
   const recorderRef = useRef<TabVideoRecorder | null>(null);
   const recordingAbortRef = useRef<AbortController | null>(null);
+  const sceneAbortRef = useRef<AbortController | null>(null);
   const stepActionTimersRef = useRef<number[]>([]);
 
   const isVideoExportSupported = useMemo(() => isTabVideoRecordingSupported(), []);
   const recordingFormat = useMemo(() => getPreferredRecordingFormat(), []);
+
+  // Cờ Sandbox toàn cục: bật bất cứ khi nào đang Demo, đang chạy cảnh tương tác hoặc đang quay video
+  const isDemoSandbox =
+    isDemoActive || isRecording || activeSceneNumber !== null;
+
+  useEffect(() => {
+    setDemoSandboxActive(isDemoSandbox);
+  }, [isDemoSandbox]);
 
   const clearStepActionTimers = useCallback(() => {
     stepActionTimersRef.current.forEach((id) => window.clearTimeout(id));
@@ -382,9 +487,585 @@ export function DemoPresentationProvider({
     stepActionTimersRef.current.push(id);
   }, []);
 
-  // Thực thi điều hướng & hiệu ứng tự động cho từng bước kịch bản
+  // Helpers điều khiển Con trỏ ảo (DemoCursor)
+  const hideCursor = useCallback(() => {
+    setDemoCursor((prev) =>
+      prev.visible ? { ...prev, visible: false, label: undefined } : prev
+    );
+  }, []);
+
+  const moveCursorToPoint = useCallback(
+    async (
+      x: number,
+      y: number,
+      signal?: AbortSignal,
+      label?: string,
+      travelMs = 560
+    ): Promise<boolean> => {
+      if (signal?.aborted) return false;
+      setDemoCursor((prev) => ({
+        ...prev,
+        visible: true,
+        x,
+        y,
+        label,
+      }));
+      return waitDemoMs(travelMs, signal);
+    },
+    []
+  );
+
+  const moveCursorToElement = useCallback(
+    async (
+      element: HTMLElement,
+      signal?: AbortSignal,
+      options?: { scroll?: boolean; label?: string; travelMs?: number }
+    ): Promise<boolean> => {
+      if (signal?.aborted) return false;
+      if (options?.scroll !== false) {
+        if (!(await scrollElementIntoViewForDemo(element, signal))) {
+          return false;
+        }
+      }
+      const pt = getElementTargetPoint(element);
+      return moveCursorToPoint(
+        pt.x,
+        pt.y,
+        signal,
+        options?.label,
+        options?.travelMs ?? 560
+      );
+    },
+    [moveCursorToPoint]
+  );
+
+  const triggerCursorClickAtElement = useCallback(
+    async (
+      element: HTMLElement,
+      signal?: AbortSignal,
+      options?: {
+        scroll?: boolean;
+        label?: string;
+        skipNativeClick?: boolean;
+        afterClickWaitMs?: number;
+      }
+    ): Promise<boolean> => {
+      const arrived = await moveCursorToElement(element, signal, {
+        scroll: options?.scroll,
+        label: options?.label,
+      });
+      if (!arrived || signal?.aborted) return false;
+
+      // Hiệu ứng Click Ripple + nhấn nhẹ
+      setDemoCursor((prev) => ({
+        ...prev,
+        visible: true,
+        clickTick: prev.clickTick + 1,
+      }));
+
+      if (!(await waitDemoMs(140, signal))) return false;
+
+      if (!options?.skipNativeClick) {
+        element.click();
+      }
+
+      return waitDemoMs(options?.afterClickWaitMs ?? 280, signal);
+    },
+    [moveCursorToElement]
+  );
+
+  const typeIntoElementWithCursor = useCallback(
+    async (
+      element: HTMLInputElement | HTMLTextAreaElement,
+      text: string,
+      speedMs: number,
+      signal?: AbortSignal,
+      options?: { scroll?: boolean; label?: string }
+    ): Promise<boolean> => {
+      const clicked = await triggerCursorClickAtElement(element, signal, {
+        scroll: options?.scroll,
+        label: options?.label,
+        skipNativeClick: true,
+        afterClickWaitMs: 120,
+      });
+      if (!clicked || signal?.aborted) return false;
+
+      return simulateTyping(element, text, speedMs, signal);
+    },
+    [triggerCursorClickAtElement]
+  );
+
+  /**
+   * KỊCH BẢN 4 CẢNH TƯƠNG TÁC THẬT (CHẾ ĐỘ SANDBOX — KHÔNG GHI RÁC SUPABASE)
+   */
+  const runInteractiveScene = useCallback(
+    async (
+      sceneNumber: InteractiveSceneNumber,
+      signal: AbortSignal
+    ): Promise<boolean> => {
+      setDemoSandboxActive(true);
+      setActiveSceneNumber(sceneNumber);
+
+      // Xuất hiện con trỏ ảo nhẹ tại vị trí trung tâm nếu chưa hiện
+      if (typeof window !== 'undefined') {
+        setDemoCursor((prev) =>
+          prev.visible
+            ? prev
+            : {
+                visible: true,
+                x: Math.round(window.innerWidth * 0.52),
+                y: Math.round(window.innerHeight * 0.42),
+                clickTick: prev.clickTick,
+                label: undefined,
+              }
+        );
+      }
+
+      switch (sceneNumber) {
+        // =============================================================
+        // CẢNH 1: TÌM & LỌC TRÊN BẢN ĐỒ THỢ (/ban-do)
+        // =============================================================
+        case 1: {
+          dispatchDemoAction({ type: 'close-modals' });
+          dispatchDemoAction({ type: 'reset-map-filters' });
+          navigateToDemoRoute('explore');
+          if (!(await waitDemoMs(750, signal))) return false;
+
+          // 1. Di chuyển tới ô tìm kiếm trên /ban-do & tự gõ "sửa khóa"
+          const searchInput = await waitForVisibleElement<HTMLInputElement>(
+            '[data-demo-target="map-search-input"]',
+            3500,
+            signal
+          );
+          if (!searchInput || signal.aborted) return false;
+
+          if (
+            !(await typeIntoElementWithCursor(searchInput, 'sửa khóa', 62, signal, {
+              scroll: false,
+            }))
+          ) {
+            return false;
+          }
+          if (!(await waitDemoMs(650, signal))) return false;
+
+          // 2. Bấm lọc danh mục "Sửa khóa"
+          const categoryBtn = await waitForVisibleElement<HTMLButtonElement>(
+            '[data-demo-target="map-category-Sửa khóa"]',
+            2500,
+            signal
+          );
+          if (categoryBtn && !signal.aborted) {
+            const alreadyPressed =
+              categoryBtn.getAttribute('aria-pressed') === 'true';
+            if (
+              !(await triggerCursorClickAtElement(categoryBtn, signal, {
+                scroll: false,
+                skipNativeClick: alreadyPressed,
+                afterClickWaitMs: 650,
+              }))
+            ) {
+              return false;
+            }
+          }
+
+          // 3. Bấm vào thẻ tiệm đầu tiên để mở chi tiết & dịch chuyển bản đồ
+          let firstCardBtn = await waitForVisibleElement<HTMLButtonElement>(
+            '[data-demo-target="map-artisan-card-btn"]',
+            2500,
+            signal
+          );
+          if (!firstCardBtn && !signal.aborted) {
+            // Dự phòng nếu dữ liệu hiện tại chưa có tiệm sửa khóa: bỏ lọc để chọn thẻ đầu tiên
+            dispatchDemoAction({ type: 'reset-map-filters' });
+            if (!(await waitDemoMs(450, signal))) return false;
+            firstCardBtn = await waitForVisibleElement<HTMLButtonElement>(
+              '[data-demo-target="map-artisan-card-btn"]',
+              2500,
+              signal
+            );
+          }
+
+          if (firstCardBtn && !signal.aborted) {
+            if (
+              !(await triggerCursorClickAtElement(firstCardBtn, signal, {
+                scroll: true,
+                afterClickWaitMs: 1850,
+              }))
+            ) {
+              return false;
+            }
+          }
+          return !signal.aborted;
+        }
+
+        // =============================================================
+        // CẢNH 2: GỬI LỜI KHEN / CẢM ƠN THỢ (/tho/:id)
+        // =============================================================
+        case 2: {
+          dispatchDemoAction({ type: 'close-modals' });
+          navigateToDemoRoute('first-artisan');
+          if (!(await waitDemoMs(650, signal))) return false;
+
+          // Cuộn tới khu vực Góc khen ngợi
+          const praiseSection = await waitForVisibleElement<HTMLElement>(
+            '[data-demo-target="praise-section"]',
+            3500,
+            signal
+          );
+          if (praiseSection && !signal.aborted) {
+            if (!(await scrollElementIntoViewForDemo(praiseSection, signal))) {
+              return false;
+            }
+          }
+
+          // Tự gõ lời cảm ơn vào ô textarea controlled của React
+          const praiseTextarea =
+            await waitForVisibleElement<HTMLTextAreaElement>(
+              '[data-demo-target="praise-textarea"]',
+              3000,
+              signal
+            );
+          if (!praiseTextarea || signal.aborted) return false;
+
+          if (
+            !(await typeIntoElementWithCursor(
+              praiseTextarea,
+              'Chú sửa rất kỹ, giá sinh viên và cực kỳ nhiệt tình!',
+              50,
+              signal,
+              { scroll: true }
+            ))
+          ) {
+            return false;
+          }
+          if (!(await waitDemoMs(420, signal))) return false;
+
+          // Bấm nút "Gửi lời khen" -> Sandbox cập nhật state & hiện toast (KHÔNG ghi Supabase)
+          const submitPraiseBtn = await waitForVisibleElement<HTMLButtonElement>(
+            '[data-demo-target="praise-submit-btn"]',
+            2500,
+            signal
+          );
+          if (submitPraiseBtn && !signal.aborted) {
+            if (
+              !(await triggerCursorClickAtElement(submitPraiseBtn, signal, {
+                scroll: true,
+                afterClickWaitMs: 450,
+              }))
+            ) {
+              return false;
+            }
+          }
+
+          // Cuộn nhẹ xuống danh sách lời khen để thấy rõ lời khen mới nhất vừa đăng
+          const praiseList = await waitForVisibleElement<HTMLElement>(
+            '[data-demo-target="praise-list"]',
+            2000,
+            signal
+          );
+          if (praiseList && !signal.aborted) {
+            await scrollElementIntoViewForDemo(praiseList, signal);
+          }
+
+          return waitDemoMs(1750, signal);
+        }
+
+        // =============================================================
+        // CẢNH 3: TỰ ĐIỀN FORM "ĐỀ XUẤT GÓC THỢ MỚI" (/cong-dong)
+        // =============================================================
+        case 3: {
+          dispatchDemoAction({ type: 'close-modals' });
+          navigateToDemoRoute('community');
+          window.scrollTo({ top: 0, behavior: 'auto' });
+          if (!(await waitDemoMs(650, signal))) return false;
+
+          // 1. Bấm mở form "Đề xuất góc thợ mới"
+          const openSuggestBtn = await waitForVisibleElement<HTMLButtonElement>(
+            '[data-demo-target="community-open-suggest-btn"]',
+            3500,
+            signal
+          );
+          if (!openSuggestBtn || signal.aborted) return false;
+
+          if (
+            !(await triggerCursorClickAtElement(openSuggestBtn, signal, {
+              scroll: true,
+              afterClickWaitMs: 520,
+            }))
+          ) {
+            return false;
+          }
+
+          // 2. Gõ Tên tiệm: "Góc sửa giày Chú Bảy"
+          const nameInput = await waitForVisibleElement<HTMLInputElement>(
+            '[data-demo-target="suggest-name-input"]',
+            3000,
+            signal
+          );
+          if (!nameInput || signal.aborted) return false;
+          if (
+            !(await typeIntoElementWithCursor(
+              nameInput,
+              'Góc sửa giày Chú Bảy',
+              54,
+              signal,
+              { scroll: true }
+            ))
+          ) {
+            return false;
+          }
+
+          // 3. Chọn ngành nghề: "Sửa giày dép"
+          const shoeCatBtn = await waitForVisibleElement<HTMLButtonElement>(
+            '[data-demo-target="suggest-category-Sửa giày dép"]',
+            2500,
+            signal
+          );
+          if (shoeCatBtn && !signal.aborted) {
+            const isAlreadyActive =
+              shoeCatBtn.getAttribute('aria-pressed') === 'true';
+            if (
+              !(await triggerCursorClickAtElement(shoeCatBtn, signal, {
+                scroll: true,
+                skipNativeClick: isAlreadyActive,
+                afterClickWaitMs: 360,
+              }))
+            ) {
+              return false;
+            }
+          }
+
+          // 4. Nhập địa chỉ / mốc nhận diện
+          const landmarkInput =
+            await waitForVisibleElement<HTMLTextAreaElement>(
+              '[data-demo-target="suggest-landmark-input"]',
+              2500,
+              signal
+            );
+          if (landmarkInput && !signal.aborted) {
+            if (
+              !(await typeIntoElementWithCursor(
+                landmarkInput,
+                'Đầu hẻm 15 đường D5, Bình Thạnh — ngay góc cây me cạnh tiệm photocopy',
+                34,
+                signal,
+                { scroll: true }
+              ))
+            ) {
+              return false;
+            }
+          }
+
+          // 5. Dán link Google Maps mẫu (tự giải mã client-side không cần gọi mạng -> hiện ✓ Đã tự định vị thành công)
+          const mapsInput = await waitForVisibleElement<HTMLInputElement>(
+            '[data-demo-target="suggest-gmaps-input"]',
+            2500,
+            signal
+          );
+          if (mapsInput && !signal.aborted) {
+            if (
+              !(await typeIntoElementWithCursor(
+                mapsInput,
+                'https://www.google.com/maps/@10.8007,106.7124,18z',
+                22,
+                signal,
+                { scroll: true }
+              ))
+            ) {
+              return false;
+            }
+            if (!(await waitDemoMs(680, signal))) return false;
+          }
+
+          // 6. Nhập mô tả ngắn về tay nghề
+          const storyInput = await waitForVisibleElement<HTMLTextAreaElement>(
+            '[data-demo-target="suggest-story-input"]',
+            2500,
+            signal
+          );
+          if (storyInput && !signal.aborted) {
+            if (
+              !(await typeIntoElementWithCursor(
+                storyInput,
+                'Chú Bảy làm nghề hơn 25 năm, dán keo và may đế rất chắc, giá sinh viên.',
+                34,
+                signal,
+                { scroll: true }
+              ))
+            ) {
+              return false;
+            }
+          }
+
+          if (!(await waitDemoMs(320, signal))) return false;
+
+          // 7. Bấm nút "Gửi đề xuất chờ duyệt" -> Sandbox lưu cục bộ & hiện thông báo tiếp nhận
+          const submitBtn = await waitForVisibleElement<HTMLButtonElement>(
+            '[data-demo-target="suggest-submit-btn"]',
+            2500,
+            signal
+          );
+          if (submitBtn && !signal.aborted) {
+            if (
+              !(await triggerCursorClickAtElement(submitBtn, signal, {
+                scroll: true,
+                afterClickWaitMs: 1850,
+              }))
+            ) {
+              return false;
+            }
+          }
+
+          return !signal.aborted;
+        }
+
+        // =============================================================
+        // CẢNH 4: DUYỆT CỘNG ĐỒNG TRÊN /quan-tri
+        // =============================================================
+        case 4: {
+          dispatchDemoAction({ type: 'close-modals' });
+          // Đảm bảo mục demo "Góc sửa giày Chú Bảy" luôn sẵn sàng kể cả khi chạy lẻ Cảnh 4
+          dispatchDemoAction({ type: 'ensure-demo-pending' });
+          navigateToDemoRoute('admin');
+          window.scrollTo({ top: 0, behavior: 'auto' });
+          if (!(await waitDemoMs(700, signal))) return false;
+
+          // 1. Con trỏ di chuyển vào mục "Duyệt cộng đồng" trên thanh điều hướng /quan-tri
+          const moderationNavBtn =
+            await waitForVisibleElement<HTMLButtonElement>(
+              '[data-demo-target="admin-nav-moderation"]',
+              3000,
+              signal
+            );
+          if (moderationNavBtn && !signal.aborted) {
+            if (
+              !(await triggerCursorClickAtElement(moderationNavBtn, signal, {
+                scroll: false,
+                afterClickWaitMs: 550,
+              }))
+            ) {
+              return false;
+            }
+          } else {
+            dispatchDemoAction({ type: 'admin-open-pending-tab' });
+            if (!(await waitDemoMs(550, signal))) return false;
+          }
+
+          // 2. Cuộn tới thẻ mục demo vừa tạo ở Cảnh 3 & bấm "Duyệt hiển thị"
+          const approveBtn = await waitForVisibleElement<HTMLButtonElement>(
+            '[data-demo-target="admin-approve-demo-btn"], [data-demo-target="admin-approve-pending-btn"]',
+            3500,
+            signal
+          );
+          if (!approveBtn || signal.aborted) return false;
+
+          if (
+            !(await triggerCursorClickAtElement(approveBtn, signal, {
+              scroll: true,
+              afterClickWaitMs: 2100,
+            }))
+          ) {
+            return false;
+          }
+
+          return !signal.aborted;
+        }
+
+        default:
+          return false;
+      }
+    },
+    [
+      navigateToDemoRoute,
+      triggerCursorClickAtElement,
+      typeIntoElementWithCursor,
+    ]
+  );
+
+  const stopInteractiveScenes = useCallback(() => {
+    sceneAbortRef.current?.abort();
+    sceneAbortRef.current = null;
+    setActiveSceneNumber(null);
+    setScenePlaybackMode('idle');
+    hideCursor();
+  }, [hideCursor]);
+
+  const playInteractiveScene = useCallback(
+    async (sceneNumber: InteractiveSceneNumber) => {
+      if (isRecording) return;
+      onSuppressPreloader();
+      clearStepActionTimers();
+      sceneAbortRef.current?.abort();
+
+      const controller = new AbortController();
+      sceneAbortRef.current = controller;
+
+      setIsDemoActive(true);
+      setScenePlaybackMode('single');
+      setActiveSceneNumber(sceneNumber);
+
+      try {
+        await runInteractiveScene(sceneNumber, controller.signal);
+      } finally {
+        if (sceneAbortRef.current === controller) {
+          sceneAbortRef.current = null;
+          setActiveSceneNumber(null);
+          setScenePlaybackMode('idle');
+          hideCursor();
+        }
+      }
+    },
+    [
+      clearStepActionTimers,
+      hideCursor,
+      isRecording,
+      onSuppressPreloader,
+      runInteractiveScene,
+    ]
+  );
+
+  const playFullInteractiveScenes = useCallback(async () => {
+    if (isRecording) return;
+    onSuppressPreloader();
+    clearStepActionTimers();
+    sceneAbortRef.current?.abort();
+
+    const controller = new AbortController();
+    sceneAbortRef.current = controller;
+
+    setIsDemoActive(true);
+    setScenePlaybackMode('full');
+
+    try {
+      const sequence: InteractiveSceneNumber[] = [1, 2, 3, 4];
+      for (const sceneNum of sequence) {
+        if (controller.signal.aborted) break;
+        const ok = await runInteractiveScene(sceneNum, controller.signal);
+        if (!ok || controller.signal.aborted) break;
+        if (sceneNum !== 4) {
+          await waitDemoMs(500, controller.signal);
+        }
+      }
+    } finally {
+      if (sceneAbortRef.current === controller) {
+        sceneAbortRef.current = null;
+        setActiveSceneNumber(null);
+        setScenePlaybackMode('idle');
+        hideCursor();
+      }
+    }
+  }, [
+    clearStepActionTimers,
+    hideCursor,
+    isRecording,
+    onSuppressPreloader,
+    runInteractiveScene,
+  ]);
+
+  // Thực thi điều hướng & hiệu ứng tự động cho từng bước kịch bản 10 nhịp bấm
   const executeStep = useCallback(
     (stepIndex: number) => {
+      stopInteractiveScenes();
       clearStepActionTimers();
       const clamped = Math.max(0, Math.min(DEMO_STEPS.length - 1, stepIndex));
       const step = DEMO_STEPS[clamped];
@@ -395,7 +1076,6 @@ export function DemoPresentationProvider({
         return;
       }
 
-      // Đóng modal cũ trước khi chuyển sang các bước khác Bước 5
       if (step.stepNumber !== 5) {
         dispatchDemoAction({ type: 'close-modals' });
       }
@@ -457,17 +1137,23 @@ export function DemoPresentationProvider({
           break;
       }
     },
-    [clearStepActionTimers, navigateToDemoRoute, scheduleStepTimer]
+    [
+      clearStepActionTimers,
+      navigateToDemoRoute,
+      scheduleStepTimer,
+      stopInteractiveScenes,
+    ]
   );
 
   const startDemo = useCallback(() => {
     onSuppressPreloader();
     setIsVideoExportModalOpen(false);
     setIsHudHidden(false);
+    setIsCleanRecordMode(false);
     setElapsedSeconds(0);
     setIsDemoActive(true);
+    setDemoSandboxActive(true);
 
-    // Mở toàn màn hình an toàn (không vỡ nếu trình duyệt từ chối)
     try {
       if (
         typeof document !== 'undefined' &&
@@ -486,10 +1172,14 @@ export function DemoPresentationProvider({
   }, [executeStep, onSuppressPreloader]);
 
   const exitDemo = useCallback(() => {
+    stopInteractiveScenes();
     clearStepActionTimers();
     dispatchDemoAction({ type: 'close-modals' });
+    dispatchDemoAction({ type: 'cleanup-demo-sandbox' });
+    setDemoSandboxActive(false);
     setIsDemoActive(false);
     setIsHudHidden(false);
+    setIsCleanRecordMode(false);
 
     try {
       if (
@@ -506,7 +1196,7 @@ export function DemoPresentationProvider({
     }
 
     navigateToDemoRoute('admin');
-  }, [clearStepActionTimers, navigateToDemoRoute]);
+  }, [clearStepActionTimers, navigateToDemoRoute, stopInteractiveScenes]);
 
   const goToStep = useCallback(
     (index: number) => {
@@ -539,6 +1229,18 @@ export function DemoPresentationProvider({
     setIsHudHidden((prev) => !prev);
   }, []);
 
+  const toggleCleanRecordMode = useCallback(() => {
+    setIsCleanRecordMode((prev) => {
+      const next = !prev;
+      if (next) {
+        onNotify?.(
+          'Đã bật Chế độ Sạch cho Canva (ẩn toàn bộ thanh Demo · bấm ESC để hiện lại).'
+        );
+      }
+      return next;
+    });
+  }, [onNotify]);
+
   const triggerSearchPreset = useCallback((query: string) => {
     setActiveSearchPreset(query);
     dispatchDemoAction({
@@ -557,29 +1259,29 @@ export function DemoPresentationProvider({
     return () => window.clearInterval(interval);
   }, [isDemoActive, isRecording]);
 
-  // Chạy các micro-action mượt trong thời gian quay video từng bước
+  // Chạy các micro-action mượt trong thời gian quay video 9 bước truyền thống
   const runRecordingChoreography = useCallback(
     async (stepNumber: number, signal: AbortSignal) => {
       switch (stepNumber) {
         case 1: {
-          if (!(await waitMs(1800, signal))) return;
+          if (!(await waitDemoMs(1800, signal))) return;
           smoothScrollToY(420);
-          if (!(await waitMs(2800, signal))) return;
+          if (!(await waitDemoMs(2800, signal))) return;
           smoothScrollToY(960);
-          if (!(await waitMs(2200, signal))) return;
+          if (!(await waitDemoMs(2200, signal))) return;
           smoothScrollToY(0);
           break;
         }
         case 2: {
-          if (!(await waitMs(700, signal))) return;
+          if (!(await waitDemoMs(700, signal))) return;
           dispatchDemoAction({
             type: 'fill-search',
             query: 'hở keo',
             scrollToSearch: true,
           });
-          if (!(await waitMs(2600, signal))) return;
+          if (!(await waitDemoMs(2600, signal))) return;
           smoothScrollToY(780);
-          if (!(await waitMs(2600, signal))) return;
+          if (!(await waitDemoMs(2600, signal))) return;
           dispatchDemoAction({
             type: 'fill-search',
             query: 'shoe repair',
@@ -588,51 +1290,50 @@ export function DemoPresentationProvider({
           break;
         }
         case 3: {
-          // Trên trang bản đồ Floating Map: giữ nguyên góc nhìn sạch để hiển thị đầy đủ ghim và giao diện
-          await waitMs(2500, signal);
+          await waitDemoMs(2500, signal);
           break;
         }
         case 4: {
-          if (!(await waitMs(2000, signal))) return;
+          if (!(await waitDemoMs(2000, signal))) return;
           smoothScrollToY(520);
-          if (!(await waitMs(2800, signal))) return;
+          if (!(await waitDemoMs(2800, signal))) return;
           smoothScrollToY(1040);
-          if (!(await waitMs(2000, signal))) return;
+          if (!(await waitDemoMs(2000, signal))) return;
           smoothScrollToY(0);
           break;
         }
         case 5: {
-          if (!(await waitMs(900, signal))) return;
+          if (!(await waitDemoMs(900, signal))) return;
           dispatchDemoAction({ type: 'open-price-modal' });
           break;
         }
         case 6: {
-          if (!(await waitMs(1200, signal))) return;
+          if (!(await waitDemoMs(1200, signal))) return;
           smoothScrollToY(320);
-          if (!(await waitMs(1800, signal))) return;
+          if (!(await waitDemoMs(1800, signal))) return;
           dispatchDemoAction({ type: 'open-first-article' });
-          if (!(await waitMs(2200, signal))) return;
+          if (!(await waitDemoMs(2200, signal))) return;
           smoothScrollToY(480);
           break;
         }
         case 7: {
-          if (!(await waitMs(1800, signal))) return;
+          if (!(await waitDemoMs(1800, signal))) return;
           smoothScrollToY(540);
-          if (!(await waitMs(2800, signal))) return;
+          if (!(await waitDemoMs(2800, signal))) return;
           smoothScrollToY(1080);
           break;
         }
         case 8: {
-          if (!(await waitMs(1800, signal))) return;
+          if (!(await waitDemoMs(1800, signal))) return;
           smoothScrollToY(420);
-          if (!(await waitMs(2600, signal))) return;
+          if (!(await waitDemoMs(2600, signal))) return;
           smoothScrollToY(0);
           break;
         }
         case 9: {
-          if (!(await waitMs(2000, signal))) return;
+          if (!(await waitDemoMs(2000, signal))) return;
           smoothScrollToY(380);
-          if (!(await waitMs(2500, signal))) return;
+          if (!(await waitDemoMs(2500, signal))) return;
           smoothScrollToY(0);
           break;
         }
@@ -646,19 +1347,200 @@ export function DemoPresentationProvider({
   const stopRecording = useCallback(() => {
     recordingAbortRef.current?.abort();
     recordingAbortRef.current = null;
+    stopInteractiveScenes();
     recorderRef.current?.stopAll();
     clearStepActionTimers();
     dispatchDemoAction({ type: 'close-modals' });
+    dispatchDemoAction({ type: 'cleanup-demo-sandbox' });
+    setDemoSandboxActive(false);
     setIsRecording(false);
     setRecordingMode('idle');
     setRecordingStepNumber(null);
     setRecordingProgressPct(0);
     setRecordingRemainingSec(0);
+    setIsCleanRecordMode(false);
     setIsDemoActive(false);
     navigateToDemoRoute('admin');
     setIsVideoExportModalOpen(true);
-  }, [clearStepActionTimers, navigateToDemoRoute]);
+  }, [clearStepActionTimers, navigateToDemoRoute, stopInteractiveScenes]);
 
+  // Quay 1 hoặc trọn bộ 4 Cảnh tương tác cho slide Canva (tự bật Clean Record Mode)
+  const executeCanvaSceneVideos = useCallback(
+    async (
+      sceneNumbers: InteractiveSceneNumber[],
+      mode: 'canva-single' | 'canva-batch'
+    ) => {
+      if (isRecording) return;
+      if (!isTabVideoRecordingSupported()) {
+        onNotify?.(
+          'Trình duyệt hiện chưa hỗ trợ quay video thẻ trình duyệt. Vui lòng dùng Chrome hoặc Edge trên máy tính.'
+        );
+        return;
+      }
+
+      onSuppressPreloader();
+      stopInteractiveScenes();
+      if (!recorderRef.current) {
+        recorderRef.current = new TabVideoRecorder();
+      }
+      const recorder = recorderRef.current;
+
+      const controller = new AbortController();
+      recordingAbortRef.current = controller;
+
+      try {
+        await recorder.requestTabStream(() => {
+          controller.abort();
+        });
+      } catch {
+        recordingAbortRef.current = null;
+        onNotify?.(
+          'Đã hủy xin quyền quay thẻ trình duyệt — bạn có thể bấm thử lại bất cứ lúc nào.'
+        );
+        return;
+      }
+
+      setDemoSandboxActive(true);
+      setIsVideoExportModalOpen(false);
+      setIsRecording(true);
+      setRecordingMode(mode);
+      setIsDemoActive(true);
+      // Tự động bật Clean Record Mode khi quay Video Demo để khung hình 16:9 cực sạch cho Canva
+      setIsCleanRecordMode(true);
+
+      let completedCount = 0;
+      let activeScene: InteractiveSceneNumber | null = null;
+
+      try {
+        for (const sceneNum of sceneNumbers) {
+          if (controller.signal.aborted) break;
+          const scene = INTERACTIVE_DEMO_SCENES.find(
+            (s) => s.sceneNumber === sceneNum
+          );
+          if (!scene) continue;
+
+          activeScene = sceneNum;
+          setRecordingStepNumber(sceneNum);
+          setRecordingProgressPct(0);
+          setRecordingRemainingSec(Math.ceil(scene.estimatedDurationMs / 1000));
+          setSceneRecordingStatuses((prev) => ({
+            ...prev,
+            [sceneNum]: 'recording',
+          }));
+
+          // Chờ nhẹ để modal ẩn hoàn toàn trước khi bắt đầu ghi hình cảnh mới
+          const ready = await waitDemoMs(420, controller.signal);
+          if (!ready || controller.signal.aborted) break;
+
+          const segmentResult = await recorder.recordWithAction(
+            scene.filenameBase,
+            scene.estimatedDurationMs,
+            async (actionSignal) => {
+              await runInteractiveScene(sceneNum, actionSignal);
+            },
+            {
+              signal: controller.signal,
+              tailHoldMs: 650,
+              onProgress: (elapsedMs, pct) => {
+                setRecordingProgressPct(pct);
+                const remain = Math.max(
+                  0,
+                  Math.ceil((scene.estimatedDurationMs - elapsedMs) / 1000)
+                );
+                setRecordingRemainingSec(remain);
+              },
+            }
+          );
+
+          hideCursor();
+
+          if (segmentResult.cancelled || controller.signal.aborted) {
+            setSceneRecordingStatuses((prev) => ({
+              ...prev,
+              [sceneNum]: 'idle',
+            }));
+            break;
+          }
+
+          completedCount += 1;
+          setSceneRecordingStatuses((prev) => ({
+            ...prev,
+            [sceneNum]: 'done',
+          }));
+
+          if (
+            mode === 'canva-batch' &&
+            sceneNum !== sceneNumbers[sceneNumbers.length - 1]
+          ) {
+            await waitDemoMs(500, controller.signal);
+          }
+        }
+      } catch (err) {
+        if (activeScene !== null) {
+          setSceneRecordingStatuses((prev) => ({
+            ...prev,
+            [activeScene!]: 'error',
+          }));
+        }
+        onNotify?.(
+          err instanceof Error
+            ? err.message
+            : 'Có lỗi xảy ra khi quay video cảnh tương tác.'
+        );
+      } finally {
+        recorder.stopAll();
+        recordingAbortRef.current = null;
+        hideCursor();
+        clearStepActionTimers();
+        dispatchDemoAction({ type: 'close-modals' });
+        dispatchDemoAction({ type: 'cleanup-demo-sandbox' });
+        setDemoSandboxActive(false);
+        setActiveSceneNumber(null);
+        setScenePlaybackMode('idle');
+        setIsRecording(false);
+        setRecordingMode('idle');
+        setRecordingStepNumber(null);
+        setRecordingProgressPct(0);
+        setRecordingRemainingSec(0);
+        setIsCleanRecordMode(false);
+        setIsDemoActive(false);
+        navigateToDemoRoute('admin');
+        setIsVideoExportModalOpen(true);
+
+        if (completedCount > 0) {
+          onNotify?.(
+            completedCount === 1
+              ? 'Đã xuất xong 1 clip cảnh tương tác sạch cho Canva!'
+              : `Đã xuất tự động xong ${completedCount}/${sceneNumbers.length} clip cảnh tương tác sạch cho Canva!`
+          );
+        }
+      }
+    },
+    [
+      clearStepActionTimers,
+      hideCursor,
+      isRecording,
+      navigateToDemoRoute,
+      onNotify,
+      onSuppressPreloader,
+      runInteractiveScene,
+      stopInteractiveScenes,
+    ]
+  );
+
+  const startCanvaScenesBatchRecording = useCallback(async () => {
+    setSceneRecordingStatuses({});
+    await executeCanvaSceneVideos([1, 2, 3, 4], 'canva-batch');
+  }, [executeCanvaSceneVideos]);
+
+  const recordSingleCanvaScene = useCallback(
+    async (sceneNumber: InteractiveSceneNumber) => {
+      await executeCanvaSceneVideos([sceneNumber], 'canva-single');
+    },
+    [executeCanvaSceneVideos]
+  );
+
+  // Quay 9 bước thuyết trình truyền thống (tự bật Clean Record Mode khi hideHudWhileRecording = true)
   const executeVideoSteps = useCallback(
     async (stepNumbers: number[], mode: 'single' | 'batch') => {
       if (isRecording) return;
@@ -670,6 +1552,7 @@ export function DemoPresentationProvider({
       }
 
       onSuppressPreloader();
+      stopInteractiveScenes();
       if (!recorderRef.current) {
         recorderRef.current = new TabVideoRecorder();
       }
@@ -680,7 +1563,6 @@ export function DemoPresentationProvider({
 
       try {
         await recorder.requestTabStream(() => {
-          // Người dùng bấm "Dừng chia sẻ" trên thanh trình duyệt
           controller.abort();
         });
       } catch {
@@ -691,12 +1573,17 @@ export function DemoPresentationProvider({
         return;
       }
 
+      setDemoSandboxActive(true);
       setIsVideoExportModalOpen(false);
       setIsRecording(true);
       setRecordingMode(mode);
       setIsDemoActive(true);
+      if (hideHudWhileRecording) {
+        setIsCleanRecordMode(true);
+      }
 
       let completedCount = 0;
+      let activeStepNum: number | null = null;
 
       try {
         for (const stepNum of stepNumbers) {
@@ -707,6 +1594,7 @@ export function DemoPresentationProvider({
           const step = DEMO_STEPS[stepIndex];
           if (!step?.videoSpec) continue;
 
+          activeStepNum = stepNum;
           setRecordingStepNumber(stepNum);
           setRecordingProgressPct(0);
           setRecordingRemainingSec(Math.ceil(step.videoSpec.durationMs / 1000));
@@ -715,7 +1603,6 @@ export function DemoPresentationProvider({
             [stepNum]: 'recording',
           }));
 
-          // Điều hướng tới trang đích của bước này
           clearStepActionTimers();
           if (stepNum !== 5) {
             dispatchDemoAction({ type: 'close-modals' });
@@ -730,11 +1617,12 @@ export function DemoPresentationProvider({
           navigateToDemoRoute(step.routeTarget);
           window.scrollTo({ top: 0, behavior: 'auto' });
 
-          // Chờ nhẹ để giao diện & tile bản đồ vẽ ổn định trước khi bắt đầu ghi hình
-          const ready = await waitMs(stepNum === 3 ? 1100 : 650, controller.signal);
+          const ready = await waitDemoMs(
+            stepNum === 3 ? 1100 : 650,
+            controller.signal
+          );
           if (!ready || controller.signal.aborted) break;
 
-          // Chạy song song: quay clip đúng durationMs + micro-action demo
           const choreographyPromise = runRecordingChoreography(
             stepNum,
             controller.signal
@@ -771,17 +1659,18 @@ export function DemoPresentationProvider({
             [stepNum]: 'done',
           }));
 
-          // Khoảng nghỉ ngắn giữa các bước để trình duyệt tải xong file trước đó
-          if (mode === 'batch' && stepNum !== stepNumbers[stepNumbers.length - 1]) {
-            await waitMs(450, controller.signal);
+          if (
+            mode === 'batch' &&
+            stepNum !== stepNumbers[stepNumbers.length - 1]
+          ) {
+            await waitDemoMs(450, controller.signal);
           }
         }
       } catch (err) {
-        const currentNum = recordingStepNumber;
-        if (currentNum !== null) {
+        if (activeStepNum !== null) {
           setStepRecordingStatuses((prev) => ({
             ...prev,
-            [currentNum]: 'error',
+            [activeStepNum!]: 'error',
           }));
         }
         onNotify?.(
@@ -794,11 +1683,14 @@ export function DemoPresentationProvider({
         recordingAbortRef.current = null;
         clearStepActionTimers();
         dispatchDemoAction({ type: 'close-modals' });
+        dispatchDemoAction({ type: 'cleanup-demo-sandbox' });
+        setDemoSandboxActive(false);
         setIsRecording(false);
         setRecordingMode('idle');
         setRecordingStepNumber(null);
         setRecordingProgressPct(0);
         setRecordingRemainingSec(0);
+        setIsCleanRecordMode(false);
         setIsDemoActive(false);
         navigateToDemoRoute('admin');
         setIsVideoExportModalOpen(true);
@@ -814,12 +1706,13 @@ export function DemoPresentationProvider({
     },
     [
       clearStepActionTimers,
+      hideHudWhileRecording,
       isRecording,
       navigateToDemoRoute,
       onNotify,
       onSuppressPreloader,
-      recordingStepNumber,
       runRecordingChoreography,
+      stopInteractiveScenes,
     ]
   );
 
@@ -836,12 +1729,12 @@ export function DemoPresentationProvider({
     [executeVideoSteps]
   );
 
-  // Bắt phím chuẩn cho mọi loại bút thuyết trình (Logitech, Baseus, Ugreen...)
+  // Bắt phím chuẩn cho bút thuyết trình & ESC thoát Clean Record Mode / dừng quay
   useEffect(() => {
-    if (!isDemoActive && !isRecording) return;
+    if (!isDemoActive && !isRecording && !isCleanRecordMode) return;
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      // Khi đang quay video: chỉ nghe phím Esc để dừng quay an toàn
+      // 1. Khi đang quay video: ESC dừng quay ngay
       if (isRecording) {
         if (event.key === 'Escape') {
           event.preventDefault();
@@ -851,16 +1744,29 @@ export function DemoPresentationProvider({
         return;
       }
 
+      // 2. Khi đang ở Chế độ Sạch cho Canva: ESC thoát Clean Record Mode (hiện lại thanh điều khiển)
+      if (isCleanRecordMode && event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        setIsCleanRecordMode(false);
+        return;
+      }
+
       if (!isDemoActive) return;
 
-      // Không chặn thao tác khi con trỏ đang gõ chữ trong input / textarea
-      if (isEditableElement(event.target)) {
+      // Không chặn khi đang gõ trong input/textarea (trừ Escape)
+      if (event.key !== 'Escape' && isEditableElement(event.target)) {
         return;
       }
 
       const key = event.key;
 
-      // Next (chuyển bước kế tiếp)
+      if (key === 'Escape') {
+        event.preventDefault();
+        exitDemo();
+        return;
+      }
+
       if (
         key === 'ArrowRight' ||
         key === 'PageDown' ||
@@ -873,14 +1779,12 @@ export function DemoPresentationProvider({
         return;
       }
 
-      // Back (lùi bước trước)
       if (key === 'ArrowLeft' || key === 'PageUp' || key === 'ArrowUp') {
         event.preventDefault();
         prevStep();
         return;
       }
 
-      // Ẩn / hiện HUD (H hoặc nút màn hình đen '.' / 'B' trên bút thuyết trình)
       if (
         key === 'h' ||
         key === 'H' ||
@@ -890,13 +1794,6 @@ export function DemoPresentationProvider({
       ) {
         event.preventDefault();
         toggleHudHidden();
-        return;
-      }
-
-      // Thoát chế độ thuyết trình
-      if (key === 'Escape') {
-        event.preventDefault();
-        exitDemo();
       }
     };
 
@@ -907,6 +1804,7 @@ export function DemoPresentationProvider({
   }, [
     isDemoActive,
     isRecording,
+    isCleanRecordMode,
     nextStep,
     prevStep,
     toggleHudHidden,
@@ -914,11 +1812,13 @@ export function DemoPresentationProvider({
     stopRecording,
   ]);
 
-  // Dọn dẹp stream khi unmount
+  // Dọn dẹp khi unmount
   useEffect(() => {
     return () => {
+      sceneAbortRef.current?.abort();
       clearStepActionTimers();
       recorderRef.current?.stopAll();
+      setDemoSandboxActive(false);
     };
   }, [clearStepActionTimers]);
 
@@ -927,6 +1827,11 @@ export function DemoPresentationProvider({
   const value = useMemo<DemoPresentationContextValue>(
     () => ({
       isDemoActive,
+      isDemoSandbox,
+      isCleanRecordMode,
+      setCleanRecordMode: setIsCleanRecordMode,
+      toggleCleanRecordMode,
+      demoCursor,
       currentStepIndex,
       currentStep,
       totalSteps: DEMO_STEPS.length,
@@ -942,6 +1847,11 @@ export function DemoPresentationProvider({
       toggleHudHidden,
       setHudHidden: setIsHudHidden,
       triggerSearchPreset,
+      activeSceneNumber,
+      scenePlaybackMode,
+      playFullInteractiveScenes,
+      playInteractiveScene,
+      stopInteractiveScenes,
       isVideoExportSupported,
       preferredVideoExt: recordingFormat.ext,
       preferredVideoLabel: recordingFormat.label,
@@ -956,12 +1866,19 @@ export function DemoPresentationProvider({
       recordingProgressPct,
       recordingRemainingSec,
       stepRecordingStatuses,
+      sceneRecordingStatuses,
       startBatchRecording,
       recordSingleStep,
+      startCanvaScenesBatchRecording,
+      recordSingleCanvaScene,
       stopRecording,
     }),
     [
       isDemoActive,
+      isDemoSandbox,
+      isCleanRecordMode,
+      toggleCleanRecordMode,
+      demoCursor,
       currentStepIndex,
       currentStep,
       isHudHidden,
@@ -975,6 +1892,11 @@ export function DemoPresentationProvider({
       prevStep,
       toggleHudHidden,
       triggerSearchPreset,
+      activeSceneNumber,
+      scenePlaybackMode,
+      playFullInteractiveScenes,
+      playInteractiveScene,
+      stopInteractiveScenes,
       isVideoExportSupported,
       recordingFormat.ext,
       recordingFormat.label,
@@ -986,8 +1908,11 @@ export function DemoPresentationProvider({
       recordingProgressPct,
       recordingRemainingSec,
       stepRecordingStatuses,
+      sceneRecordingStatuses,
       startBatchRecording,
       recordSingleStep,
+      startCanvaScenesBatchRecording,
+      recordSingleCanvaScene,
       stopRecording,
     ]
   );

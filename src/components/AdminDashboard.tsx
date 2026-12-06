@@ -87,6 +87,7 @@ import {
   downloadArtisansCsvTemplate,
   exportArtisansToCsv,
   exportBackupJson,
+  formatVietnamDate,
   formatVietnamTimestamp,
   getDaysSinceVerified,
   getRoleDisplayLabel,
@@ -97,7 +98,9 @@ import {
   parseAdminAccountsFromCsv,
   parseArtisansFromCsv,
   parseBackupJson,
+  toIsoDate,
 } from '../utils/storage';
+import { isDemoSandboxActive } from '../utils/demoSandbox';
 import { AdminArticlesTab } from './AdminArticlesTab';
 import { AdminArtisanFormModal } from './AdminArtisanFormModal';
 import { AdminQrCardModal } from './AdminQrCardModal';
@@ -289,6 +292,9 @@ export function AdminDashboard({
   const [activeTab, setActiveTab] = useState<AdminTabId>(
     adminSection === 'features' ? 'features' : 'overview'
   );
+  const [demoApprovedItems, setDemoApprovedItems] = useState<
+    PendingSuggestion[]
+  >([]);
 
   // Đồng bộ tab khi người dùng mở thẳng /quan-tri/tinh-nang hoặc bấm Back/Forward trình duyệt
   useEffect(() => {
@@ -299,9 +305,83 @@ export function AdminDashboard({
     }
   }, [adminSection]);
 
+  // Lắng nghe lệnh chuyển tab Duyệt cộng đồng & dọn dẹp Sandbox của Chế độ Thuyết trình Demo
+  useEffect(() => {
+    const handleDemoAction = (event: Event) => {
+      const detail = (event as CustomEvent<{ type?: string }>).detail;
+      if (detail?.type === 'admin-open-pending-tab') {
+        setActiveTab('pending');
+      } else if (detail?.type === 'cleanup-demo-sandbox') {
+        setDemoApprovedItems([]);
+      }
+    };
+    window.addEventListener('gtqt:demo-action', handleDemoAction);
+    return () =>
+      window.removeEventListener('gtqt:demo-action', handleDemoAction);
+  }, []);
+
   const handleSelectAdminTab = (nextTab: AdminTabId) => {
     setActiveTab(nextTab);
     onChangeAdminSection?.(nextTab === 'features' ? 'features' : 'dashboard');
+  };
+
+  // Duyệt hiển thị 1 chạm ngay trên thẻ Đề xuất (hỗ trợ cả duyệt nhanh thật & Cảnh 4 Sandbox)
+  const handleQuickApprovePending = (item: PendingSuggestion) => {
+    const sandboxMode = isDemoSandboxActive();
+    const todayVn = formatVietnamDate();
+    const todayIso = toIsoDate();
+    const approvedArtisan: Artisan = {
+      id: sandboxMode
+        ? `demo-approved-${item.id}`
+        : `artisan-${Date.now()}`,
+      name: item.name,
+      shortTitle: item.name.split('–')[0]?.trim() || item.name,
+      categories: item.categories,
+      district: item.district,
+      legacyDistrict: item.legacyDistrict,
+      shopScale: item.shopScale ?? 'via-he',
+      busRoutes: item.busRoutes,
+      coordinates: item.coordinates ?? { lat: 10.8007, lng: 106.7124 },
+      addressLandmark: item.addressLandmark,
+      problems: item.problems,
+      hours: item.hours,
+      minPriceLabel: item.minPriceLabel,
+      prices: [
+        {
+          service: item.categories[0] ?? 'Sửa chữa thủ công',
+          priceRange: item.minPriceLabel || '15k – 50k',
+        },
+      ],
+      story: item.story,
+      status: 'working',
+      verifiedDate: todayVn,
+      lastVerifiedDate: todayIso,
+      verifiedAt: todayVn,
+      isVerified: true,
+      isCommunitySuggested: true,
+      paymentMethod: item.paymentMethod,
+      parkingInfo: item.parkingInfo,
+      hasConsent: true,
+      hidePortrait: !item.customImageUrl,
+      illustrationVariant: 'cobbler',
+      customImageUrl: item.customImageUrl,
+      galleryImages: item.galleryImages,
+      phone: item.phone,
+      kudos: { sturdy: 1, studentPrice: 1, fast: 0, friendly: 1 },
+      praises: [],
+      revivedCount: 1,
+      submittedBy: item.submittedBy,
+      submittedAt: item.submittedAt,
+      approvalStatus: 'approved',
+    };
+
+    if (sandboxMode) {
+      setDemoApprovedItems((prev) => [
+        item,
+        ...prev.filter((p) => p.id !== item.id),
+      ]);
+    }
+    onSaveArtisan(approvedArtisan, item.id);
   };
 
   const handleJumpToFeatureFlags = () => {
@@ -1093,6 +1173,7 @@ export function AdminDashboard({
                 <button
                   key={group}
                   type="button"
+                  data-demo-target={`admin-nav-${group}`}
                   onClick={() => handleSelectAdminTab(targetTab)}
                   className={`min-h-[38px] px-3.5 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors border ${
                     active
@@ -1137,6 +1218,7 @@ export function AdminDashboard({
                   <button
                     key={group}
                     type="button"
+                    data-demo-target={`admin-nav-${group}`}
                     onClick={() => handleSelectAdminTab(targetTab)}
                     className={`w-full min-h-[44px] px-3.5 py-2.5 rounded-xl text-sm font-semibold flex items-center justify-between gap-2 transition-colors ${
                       active
@@ -2119,7 +2201,42 @@ export function AdminDashboard({
                   </p>
                 </div>
 
-                {pendingSuggestions.length === 0 ? (
+                {/* Hiển thị thẻ trạng thái "Đã duyệt hiển thị" trong Chế độ Demo Sandbox */}
+                {demoApprovedItems.length > 0 && (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {demoApprovedItems.map((approved) => (
+                      <article
+                        key={`approved-${approved.id}`}
+                        className="rounded-2xl bg-[#EDF5EE] border-2 border-[#3C5641]/55 shadow-sm p-5 space-y-2.5"
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div>
+                            <h3 className="text-base font-bold text-[#162442]">
+                              {approved.name}
+                            </h3>
+                            <p className="text-xs text-[#3C5641] font-semibold mt-0.5">
+                              {approved.categories.join(' · ')} ·{' '}
+                              {approved.district}
+                            </p>
+                          </div>
+                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#F5EFE6] bg-[#3C5641] px-2.5 py-1 rounded-full whitespace-nowrap shrink-0">
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <span>Đã duyệt hiển thị</span>
+                          </span>
+                        </div>
+                        <p className="text-xs text-[#2D4232] leading-relaxed">
+                          <strong className="text-[#162442]">Mốc góc phố:</strong>{' '}
+                          {approved.addressLandmark}
+                        </p>
+                        <p className="text-[11px] font-medium text-[#3C5641] pt-1 border-t border-[#3C5641]/20">
+                          Đã kích hoạt hiển thị trên Bản đồ công khai (Chế độ Demo Sandbox — không ghi dữ liệu thật).
+                        </p>
+                      </article>
+                    ))}
+                  </div>
+                )}
+
+                {pendingSuggestions.length === 0 && demoApprovedItems.length === 0 ? (
                   <div className="rounded-2xl bg-white border border-[#E6D5C3] p-10 text-center space-y-2">
                     <CheckCircle2 className="w-10 h-10 text-[#1B3B82] mx-auto" />
                     <p className="text-sm font-bold text-[#162442]">
@@ -2129,7 +2246,7 @@ export function AdminDashboard({
                       Khi người dùng gửi đề xuất mới từ mục &ldquo;Gợi ý thợ&rdquo;, hồ sơ sẽ tự động hiển thị tại đây.
                     </p>
                   </div>
-                ) : (
+                ) : pendingSuggestions.length > 0 ? (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {pendingSuggestions.map((item) => {
                       const duplicates = findPotentialDuplicates(item, artisans);
@@ -2244,7 +2361,21 @@ export function AdminDashboard({
                             </p>
                           </div>
 
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              data-demo-target={
+                                item.id.startsWith('demo-pending')
+                                  ? 'admin-approve-demo-btn'
+                                  : 'admin-approve-pending-btn'
+                              }
+                              onClick={() => handleQuickApprovePending(item)}
+                              className="flex-1 min-h-[42px] px-3.5 py-2 rounded-xl bg-[#3C5641] hover:bg-[#2F4634] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              <span>Duyệt hiển thị</span>
+                            </button>
+
                             <button
                               type="button"
                               onClick={() =>
@@ -2254,7 +2385,7 @@ export function AdminDashboard({
                                   pending: item,
                                 })
                               }
-                              className="flex-1 min-h-[42px] px-3.5 py-2 rounded-xl bg-[#1B3B82] hover:bg-[#142D66] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+                              className="min-h-[42px] px-3 py-2 rounded-xl bg-[#1B3B82] hover:bg-[#142D66] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
                             >
                               <Edit3 className="w-3.5 h-3.5" />
                               <span>Chỉnh sửa &amp; Duyệt</span>
@@ -2263,7 +2394,7 @@ export function AdminDashboard({
                             <button
                               type="button"
                               onClick={() => onRejectPending(item.id)}
-                              className="min-h-[42px] px-3.5 py-2 rounded-xl border border-[#B93818]/25 bg-[#B93818]/8 hover:bg-[#B93818]/15 text-[#B93818] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+                              className="min-h-[42px] px-3 py-2 rounded-xl border border-[#B93818]/25 bg-[#B93818]/8 hover:bg-[#B93818]/15 text-[#B93818] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                               <span>Từ chối</span>
@@ -2273,7 +2404,7 @@ export function AdminDashboard({
                       );
                     })}
                   </div>
-                )}
+                ) : null}
               </div>
             )}
 

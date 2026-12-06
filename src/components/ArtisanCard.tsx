@@ -104,6 +104,7 @@ export const ArtisanCard = memo(function ArtisanCard({
 
       <button
         type="button"
+        data-demo-target="map-artisan-card-btn"
         onClick={() => onSelect(artisan)}
         className="w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#19338A]"
       >

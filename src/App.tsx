@@ -144,12 +144,14 @@ import { BadgeModal, evaluateUserBadges } from './components/BadgeModal';
 import { BusSuggestionBox } from './components/BusSuggestionBox';
 import { CommunityView } from './components/CommunityView';
 import { CraftsmanProfileView } from './components/CraftsmanProfileView';
+import { DemoCursor } from './components/DemoCursor';
 import { DemoPresentationHUD } from './components/DemoPresentationHUD';
 import { DemoVideoExportModal } from './components/DemoVideoExportModal';
 import {
   DemoPresentationProvider,
   type DemoRouteTarget,
 } from './contexts/DemoPresentationContext';
+import { isDemoSandboxActive } from './utils/demoSandbox';
 import { EditorialEmptyState } from './components/editorial/CraftDecor';
 import {
   EditorialShopPreloader,
@@ -811,6 +813,8 @@ export default function App() {
   // Tự động cập nhật tiến độ nhiệm vụ Góc Thợ Avatar từ các tương tác thật trên web
   const trackAvatarQuest = useCallback(
     (questId: AvatarQuestId, options?: { artisanId?: string }) => {
+      // Không ghi hay hiện toast GP phụ trong Chế độ Demo Sandbox
+      if (isDemoSandboxActive()) return;
       // Khi tính năng đang bị khóa: không làm phiền người dùng bằng Toast GP/nhiệm vụ
       if (!isAvatarEnabledRef.current) return;
 
@@ -1920,7 +1924,7 @@ export default function App() {
         prev.map((a) => (a.id === artisanId ? { ...a, kudos: nextKudos } : a))
       );
 
-      if (isSupabaseConfigured) {
+      if (isSupabaseConfigured && !isDemoSandboxActive()) {
         try {
           await updateArtisanFieldsDb(artisanId, { kudos: nextKudos });
         } catch (err) {
@@ -1939,7 +1943,7 @@ export default function App() {
 
   const handleToggleKudos = useCallback(
     (artisanId: string, kudosKey: KudosKey) => {
-      if (!currentUser) {
+      if (!currentUser && !isDemoSandboxActive()) {
         openAuthModal(
           'Đăng nhập nhanh trong 5 giây để gửi lời khen tiếp sức cho cô chú thợ nhé.',
           'login',
@@ -1954,7 +1958,7 @@ export default function App() {
     [currentUser, openAuthModal, executeToggleKudos]
   );
 
-  // Bình luận trải nghiệm mới + đồng bộ Supabase (Soft Auth Wall)
+  // Bình luận trải nghiệm mới + đồng bộ Supabase (Soft Auth Wall; Sandbox không ghi DB thật)
   const executeAddPraise = useCallback(
     async (
       artisanId: string,
@@ -1967,14 +1971,22 @@ export default function App() {
       const target = artisans.find((a) => a.id === artisanId);
       if (!target) return;
 
+      const sandboxMode = isDemoSandboxActive();
+
       const nextKudos = {
         ...target.kudos,
         [payload.kudosKey]: target.kudos[payload.kudosKey] + 1,
       };
       const nextPraises = [
         {
-          id: `praise-${Date.now()}`,
-          author: payload.author,
+          id: sandboxMode ? `demo-praise-${Date.now()}` : `praise-${Date.now()}`,
+          author:
+            sandboxMode &&
+            (!payload.author ||
+              payload.author === 'Thành viên Góc Thợ' ||
+              payload.author === 'Khách ghé thăm')
+              ? 'Minh Anh · Sinh viên FTU'
+              : payload.author,
           kudosKey: payload.kudosKey,
           comment: payload.comment,
           createdAt: formatVietnamDate(),
@@ -1990,7 +2002,7 @@ export default function App() {
         )
       );
 
-      if (isSupabaseConfigured) {
+      if (isSupabaseConfigured && !sandboxMode) {
         try {
           await updateArtisanFieldsDb(artisanId, {
             kudos: nextKudos,
@@ -2003,7 +2015,9 @@ export default function App() {
       }
 
       showToast('Đã đăng lời khen của bạn vào Cộng đồng khen ngợi!');
-      trackAvatarQuest('send_praise');
+      if (!sandboxMode) {
+        trackAvatarQuest('send_praise');
+      }
     },
     [artisans, showToast, trackAvatarQuest]
   );
@@ -2017,7 +2031,7 @@ export default function App() {
         comment: string;
       }
     ): Promise<boolean> => {
-      if (!currentUser) {
+      if (!currentUser && !isDemoSandboxActive()) {
         openAuthModal(
           'Đăng nhập nhanh trong 5 giây để gửi lời khen và chia sẻ trải nghiệm sửa đồ nhé.',
           'login',
@@ -2055,8 +2069,9 @@ export default function App() {
   const handleSubmitStatusReport = useCallback(
     async (artisanId: string, status: ArtisanStatus, note: string) => {
       const target = artisans.find((a) => a.id === artisanId);
+      const sandboxMode = isDemoSandboxActive();
       const newReport: StatusReport = {
-        id: `rep-${Date.now()}`,
+        id: sandboxMode ? `demo-rep-${Date.now()}` : `rep-${Date.now()}`,
         artisanId,
         artisanName: target?.name ?? 'Góc thợ cộng đồng',
         reportedStatus: status,
@@ -2065,7 +2080,7 @@ export default function App() {
         resolved: false,
       };
 
-      if (isSupabaseConfigured) {
+      if (isSupabaseConfigured && !sandboxMode) {
         try {
           const saved = await insertStatusReportDb(newReport);
           setStatusReports((prev) => [saved, ...prev]);
@@ -2077,6 +2092,13 @@ export default function App() {
         setStatusReports((prev) => [newReport, ...prev]);
       }
 
+      if (sandboxMode) {
+        showToast(
+          'Cảm ơn bạn! Báo cáo tình trạng đã được gửi về mục Quản trị để kiểm duyệt.'
+        );
+        return;
+      }
+
       recordUserContribution(
         'reportsCount',
         'Cảm ơn bạn! Báo cáo tình trạng đã được gửi về mục Quản trị để kiểm duyệt.'
@@ -2086,17 +2108,26 @@ export default function App() {
   );
 
   // Gợi ý thợ mới -> Insert vào bảng artisans với approval_status = 'pending' & submitted_by = username
+  // Trong Chế độ Demo Sandbox: chỉ thêm vào state cục bộ, tuyệt đối KHÔNG gọi INSERT lên Supabase
   const handleSubmitPendingSuggestion = useCallback(
     async (
       suggestion: PendingSuggestion
     ): Promise<{ ok: boolean; error?: string }> => {
+      const sandboxMode = isDemoSandboxActive();
       const taggedSuggestion: PendingSuggestion = {
         ...suggestion,
+        id: sandboxMode
+          ? suggestion.id.startsWith('demo-pending')
+            ? suggestion.id
+            : 'demo-pending-chu-bay'
+          : suggestion.id,
         submittedBy:
-          currentUser?.username || currentUser?.id || suggestion.submittedBy,
+          currentUser?.username ||
+          currentUser?.id ||
+          (sandboxMode ? 'sinhvien_ftu_demo' : suggestion.submittedBy),
       };
 
-      if (isSupabaseConfigured) {
+      if (isSupabaseConfigured && !sandboxMode) {
         try {
           const saved = await insertPendingArtisanDb(taggedSuggestion);
           setPendingSuggestions((prev) => [saved, ...prev]);
@@ -2108,7 +2139,17 @@ export default function App() {
           return { ok: false, error: msg };
         }
       } else {
-        setPendingSuggestions((prev) => [taggedSuggestion, ...prev]);
+        setPendingSuggestions((prev) => [
+          taggedSuggestion,
+          ...prev.filter((p) => p.id !== taggedSuggestion.id),
+        ]);
+      }
+
+      if (sandboxMode) {
+        showToast(
+          'Đã tiếp nhận đề xuất vào mục Chờ duyệt — sẵn sàng kiểm duyệt tại Khu Quản Trị!'
+        );
+        return { ok: true };
       }
 
       recordUserContribution(
@@ -2444,14 +2485,17 @@ export default function App() {
     showToast,
   ]);
 
-  // Thêm, sửa hoặc duyệt đề xuất (chuyển approval_status = 'approved' trên Supabase)
+  // Thêm, sửa hoặc duyệt đề xuất (chuyển approval_status = 'approved' trên Supabase; Sandbox chỉ cập nhật state cục bộ)
   const handleSaveArtisan = useCallback(
     async (saved: Artisan, approvedPendingId?: string) => {
-      if (!currentUser || !canAccessAdminDashboard(currentUser.role)) return;
+      const sandboxMode = isDemoSandboxActive();
+      if (!sandboxMode && (!currentUser || !canAccessAdminDashboard(currentUser.role))) {
+        return;
+      }
       const isExisting = artisans.some((a) => a.id === saved.id);
       let persisted = saved;
 
-      if (isSupabaseConfigured) {
+      if (isSupabaseConfigured && !sandboxMode) {
         try {
           persisted = await upsertApprovedArtisanDb(saved, approvedPendingId);
         } catch (err) {
@@ -2470,23 +2514,27 @@ export default function App() {
         setPendingSuggestions((prev) =>
           prev.filter((p) => p.id !== approvedPendingId)
         );
-        appendAuditLog(
-          `Đã duyệt đề xuất và đưa hồ sơ ${persisted.name} lên bản đồ`,
-          'pending'
-        );
+        if (!sandboxMode) {
+          appendAuditLog(
+            `Đã duyệt đề xuất và đưa hồ sơ ${persisted.name} lên bản đồ`,
+            'pending'
+          );
+        }
         showToast(
           `Đã duyệt "${persisted.name}" và đưa lên bản đồ công khai!`
         );
       } else {
-        if (!isExisting) {
+        if (!isExisting && !sandboxMode) {
           setDbTotalArtisansCount((c) => (typeof c === 'number' ? c + 1 : 1));
         }
-        appendAuditLog(
-          isExisting
-            ? `Đã chỉnh sửa hồ sơ ${persisted.name}`
-            : `Đã thêm mới hồ sơ ${persisted.name}`,
-          'artisan'
-        );
+        if (!sandboxMode) {
+          appendAuditLog(
+            isExisting
+              ? `Đã chỉnh sửa hồ sơ ${persisted.name}`
+              : `Đã thêm mới hồ sơ ${persisted.name}`,
+            'artisan'
+          );
+        }
         showToast(`Đã lưu thông tin "${persisted.name}".`);
       }
     },
@@ -2598,10 +2646,13 @@ export default function App() {
 
   const handleRejectPending = useCallback(
     async (pendingId: string) => {
-      if (!currentUser || !canAccessAdminDashboard(currentUser.role)) return;
+      const sandboxMode = isDemoSandboxActive();
+      if (!sandboxMode && (!currentUser || !canAccessAdminDashboard(currentUser.role))) {
+        return;
+      }
       const target = pendingSuggestions.find((p) => p.id === pendingId);
 
-      if (isSupabaseConfigured) {
+      if (isSupabaseConfigured && !sandboxMode) {
         try {
           await deleteArtisanDb(pendingId);
         } catch (err) {
@@ -2611,11 +2662,13 @@ export default function App() {
       }
 
       setPendingSuggestions((prev) => prev.filter((p) => p.id !== pendingId));
-      setDbTotalArtisansCount((c) =>
-        typeof c === 'number' ? Math.max(0, c - 1) : c
-      );
-      if (target) {
-        appendAuditLog(`Đã từ chối đề xuất "${target.name}"`, 'pending');
+      if (!sandboxMode) {
+        setDbTotalArtisansCount((c) =>
+          typeof c === 'number' ? Math.max(0, c - 1) : c
+        );
+        if (target) {
+          appendAuditLog(`Đã từ chối đề xuất "${target.name}"`, 'pending');
+        }
       }
       showToast('Đã từ chối và gỡ đề xuất khỏi hàng chờ.');
     },
@@ -3235,7 +3288,7 @@ export default function App() {
     [firstDemoArtisan, navigateToTab, syncUrlToHistory]
   );
 
-  // Lắng nghe lệnh clear-search & close-modals ở cấp App cho Chế độ Thuyết trình Demo
+  // Lắng nghe các lệnh điều phối cho Chế độ Thuyết trình Demo & Sandbox 4 cảnh
   useEffect(() => {
     const handleAppDemoAction = (event: Event) => {
       const customEvent = event as CustomEvent<{ type?: string }>;
@@ -3243,6 +3296,15 @@ export default function App() {
       if (actionType === 'clear-search') {
         setSearchQuery('');
         setDebouncedSearchQuery('');
+      } else if (actionType === 'reset-map-filters') {
+        setSearchQuery('');
+        setDebouncedSearchQuery('');
+        setSelectedCategory('Tất cả');
+        setSelectedDistrict('Tất cả khu vực');
+        setSelectedLegacyDistrict('Tất cả');
+        setOnlyWorking(false);
+        setSelectedShopScale('all');
+        setSelectedArtisanId(null);
       } else if (actionType === 'close-modals') {
         setMapPriceModalOpen(false);
         setQrModalArtisan(null);
@@ -3250,6 +3312,64 @@ export default function App() {
         setBadgeModalOpen(false);
         setSavedModalOpen(false);
         setContributionsModalOpen(false);
+      } else if (actionType === 'ensure-demo-pending') {
+        setPendingSuggestions((prev) => {
+          if (prev.some((item) => item.id.startsWith('demo-pending'))) {
+            return prev;
+          }
+          const demoSuggestion: PendingSuggestion = {
+            id: 'demo-pending-chu-bay',
+            name: 'Góc sửa giày Chú Bảy – Sửa giày dép',
+            categories: ['Sửa giày dép'],
+            district: 'Phường Thạnh Mỹ Tây',
+            legacyDistrict: 'Quận Bình Thạnh',
+            shopScale: 'via-he',
+            coordinates: { lat: 10.8007, lng: 106.7124 },
+            addressLandmark:
+              'Đầu hẻm 15 đường D5, Bình Thạnh — ngay góc cây me cạnh tiệm photocopy',
+            hours: '08:00 – 17:30 (T2–T7)',
+            problems: ['dán keo giày', 'may đế giày', 'thay gót'],
+            minPriceLabel: 'Từ 15k',
+            story:
+              'Chú Bảy làm nghề hơn 25 năm, dán keo và may đế rất chắc, giá sinh viên.',
+            paymentMethod: 'Chỉ tiền mặt',
+            parkingInfo: 'Dễ đậu xe',
+            submittedBy: 'sinhvien_ftu_demo',
+            submittedAt: formatVietnamTimestamp(),
+          };
+          return [demoSuggestion, ...prev];
+        });
+      } else if (actionType === 'cleanup-demo-sandbox') {
+        setPendingSuggestions((prev) =>
+          prev.filter((item) => !item.id.startsWith('demo-pending'))
+        );
+        setArtisans((prev) =>
+          prev
+            .filter((a) => !a.id.startsWith('demo-approved-'))
+            .map((a) => {
+              const demoPraises = a.praises.filter((p) =>
+                p.id.startsWith('demo-praise-')
+              );
+              if (demoPraises.length === 0) return a;
+              const nextKudos = { ...a.kudos };
+              demoPraises.forEach((p) => {
+                nextKudos[p.kudosKey] = Math.max(
+                  0,
+                  (nextKudos[p.kudosKey] ?? 0) - 1
+                );
+              });
+              return {
+                ...a,
+                kudos: nextKudos,
+                praises: a.praises.filter(
+                  (p) => !p.id.startsWith('demo-praise-')
+                ),
+              };
+            })
+        );
+        setStatusReports((prev) =>
+          prev.filter((r) => !r.id.startsWith('demo-rep-'))
+        );
       }
     };
     window.addEventListener('gtqt:demo-action', handleAppDemoAction);
@@ -3721,6 +3841,7 @@ export default function App() {
                 <Search className="w-4 h-4 text-[#5C564F] shrink-0 pointer-events-none" />
                 <input
                   type="search"
+                  data-demo-target="map-search-input"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Tìm lỗi cần sửa, sửa xe, tên đường..."
@@ -3785,6 +3906,7 @@ export default function App() {
                     <button
                       key={category}
                       type="button"
+                      data-demo-target={`map-category-${category}`}
                       aria-pressed={active}
                       onClick={() =>
                         setSelectedCategory(active ? 'Tất cả' : category)
@@ -4865,7 +4987,8 @@ export default function App() {
         />
       )}
 
-      {/* Thanh điều khiển Thuyết trình Demo Trực tiếp & Hộp thoại Xuất Video Demo */}
+      {/* Con trỏ ảo, Thanh điều khiển Thuyết trình Demo Trực tiếp & Hộp thoại Xuất Video Demo */}
+      <DemoCursor />
       <DemoPresentationHUD />
       <DemoVideoExportModal />
     </DemoPresentationProvider>

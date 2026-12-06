@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ArrowRight,
   BookOpen,
@@ -69,6 +69,18 @@ export function CommunityView({
   const [storyModalOpen, setStoryModalOpen] = useState(false);
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    const handleDemoAction = (event: Event) => {
+      const detail = (event as CustomEvent<{ type?: string }>).detail;
+      if (detail?.type === 'close-modals') {
+        setActiveFormModal(null);
+        setStoryModalOpen(false);
+      }
+    };
+    window.addEventListener('gtqt:demo-action', handleDemoAction);
+    return () => window.removeEventListener('gtqt:demo-action', handleDemoAction);
+  }, []);
 
   const handleCopy = (value: string, key: string) => {
     try {
@@ -159,6 +171,7 @@ export function CommunityView({
               <div className="pt-4 border-t border-dashed border-[#1E1C1A]/16">
                 <button
                   type="button"
+                  data-demo-target="community-open-suggest-btn"
                   onClick={() => setActiveFormModal('community')}
                   className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#EA652B] hover:bg-[#D4551F] text-[#F5EFE6] text-xs sm:text-sm font-bold inline-flex items-center gap-2 transition-colors"
                 >

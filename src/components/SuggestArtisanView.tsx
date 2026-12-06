@@ -50,6 +50,7 @@ import {
   isValidArtisanImageUrl,
   uploadArtisanImage,
 } from '../utils/uploadArtisanImage';
+import { isDemoSandboxActive } from '../utils/demoSandbox';
 import { LocationSelector } from './LocationSelector';
 
 const COMMUNITY_PREVIEW_TILES: Array<{
@@ -458,7 +459,9 @@ export function SuggestArtisanView({
     e.preventDefault();
     if (isSubmitting) return;
 
-    if (!currentUser) {
+    const sandboxMode = isDemoSandboxActive();
+
+    if (!currentUser && !sandboxMode) {
       onRequestAuth(
         'Đăng nhập nhanh trong 5 giây để gửi gợi ý cô chú thợ mới và theo dõi quá trình xác minh nhé.'
       );
@@ -505,7 +508,7 @@ export function SuggestArtisanView({
       : `Địa điểm được cộng đồng Góc Thợ Quanh Ta giới thiệu tại ${district}.`;
 
     const newSuggestion: PendingSuggestion = {
-      id: `pending-${Date.now()}`,
+      id: sandboxMode ? 'demo-pending-chu-bay' : `pending-${Date.now()}`,
       name: formattedName,
       categories: selectedCategories,
       district,
@@ -677,6 +680,7 @@ export function SuggestArtisanView({
                   </label>
                   <input
                     id="artisan-name"
+                    data-demo-target="suggest-name-input"
                     type="text"
                     required
                     value={name}
@@ -702,6 +706,7 @@ export function SuggestArtisanView({
                         <button
                           key={category}
                           type="button"
+                          data-demo-target={`suggest-category-${category}`}
                           onClick={() => toggleCategory(category)}
                           aria-pressed={active}
                           className={`min-h-[36px] px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors whitespace-nowrap border ${
@@ -844,6 +849,7 @@ export function SuggestArtisanView({
                     <MapPin className="w-4 h-4 text-[#AD2E24] absolute left-3.5 top-3.5" />
                     <textarea
                       id="artisan-landmark"
+                      data-demo-target="suggest-landmark-input"
                       rows={3}
                       required
                       value={landmark}
@@ -886,6 +892,7 @@ export function SuggestArtisanView({
                       <Link2 className="w-4 h-4 text-[#5A544C] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                       <input
                         id="community-gmaps-link"
+                        data-demo-target="suggest-gmaps-input"
                         type="text"
                         value={mapsLinkInput}
                         onChange={(e) => setMapsLinkInput(e.target.value)}
@@ -1033,6 +1040,7 @@ export function SuggestArtisanView({
                   </label>
                   <textarea
                     id="artisan-story"
+                    data-demo-target="suggest-story-input"
                     rows={2}
                     value={story}
                     onChange={(e) => setStory(e.target.value)}
@@ -1264,6 +1272,7 @@ export function SuggestArtisanView({
 
               <button
                 type="submit"
+                data-demo-target="suggest-submit-btn"
                 disabled={isSubmitting}
                 className="min-h-[46px] px-6 py-2.5 rounded-full bg-[#EA652B] hover:bg-[#D4551F] disabled:opacity-60 text-[#F5EFE6] text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap shrink-0"
               >

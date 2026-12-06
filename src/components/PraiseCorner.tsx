@@ -71,6 +71,7 @@ export function PraiseCorner({
   return (
     <section
       aria-labelledby="praise-corner-heading"
+      data-demo-target="praise-section"
       className="pt-6 border-t border-dashed border-[#DDD2C2] space-y-4"
     >
       <div className="flex items-center justify-between gap-2">
@@ -166,6 +167,7 @@ export function PraiseCorner({
         <div>
           <textarea
             rows={2}
+            data-demo-target="praise-textarea"
             value={comment}
             onChange={(e) => {
               setComment(e.target.value);
@@ -186,6 +188,7 @@ export function PraiseCorner({
 
             <button
               type="submit"
+              data-demo-target="praise-submit-btn"
               className="min-h-[36px] inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-[#D46534] hover:bg-[#BC5326] text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
             >
               <Send className="w-3.5 h-3.5" />
@@ -196,7 +199,7 @@ export function PraiseCorner({
       </form>
 
       {/* Danh sách lời khen từ cộng đồng */}
-      <div className="space-y-2.5">
+      <div data-demo-target="praise-list" className="space-y-2.5">
         {artisan.praises.length === 0 ? (
           <p className="text-xs text-[#615D57] italic py-2">
             Chưa có bình luận nào. Hãy là người đầu tiên chia sẻ trải nghiệm nhé!

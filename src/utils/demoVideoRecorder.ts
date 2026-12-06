@@ -279,6 +279,184 @@ export class TabVideoRecorder {
     });
   }
 
+  /**
+   * Ghi hình 1 phân đoạn đồng bộ chính xác theo vòng đời hàm tương tác thực tế `runAction`.
+   * Tự động kết thúc và tải file ngay khi kịch bản chạy xong (hoặc chạm ngưỡng maxDurationMs).
+   */
+  public recordWithAction(
+    filenameBase: string,
+    estimatedDurationMs: number,
+    runAction: (signal: AbortSignal) => Promise<void>,
+    options?: RecordSegmentOptions & { maxDurationMs?: number; tailHoldMs?: number }
+  ): Promise<RecordSegmentResult> {
+    return new Promise((resolve, reject) => {
+      if (!this.stream || !this.isStreamActive()) {
+        reject(new Error('Luồng quay màn hình đã đóng hoặc chưa được cấp quyền.'));
+        return;
+      }
+
+      const format = getPreferredRecordingFormat();
+      const filename = `${filenameBase}.${format.ext}`;
+
+      if (options?.signal?.aborted) {
+        resolve({ filename, ext: format.ext, cancelled: true });
+        return;
+      }
+
+      const chunks: BlobPart[] = [];
+      let isCancelled = false;
+      let settled = false;
+      const actionController = new AbortController();
+      const maxDurationMs = Math.max(
+        estimatedDurationMs + 12000,
+        options?.maxDurationMs ?? 35000
+      );
+      const tailHoldMs = options?.tailHoldMs ?? 550;
+
+      const cleanupTimers = () => {
+        if (this.stopTimer !== null) {
+          window.clearTimeout(this.stopTimer);
+          this.stopTimer = null;
+        }
+        if (this.progressTimer !== null) {
+          window.clearInterval(this.progressTimer);
+          this.progressTimer = null;
+        }
+        if (options?.signal) {
+          options.signal.removeEventListener('abort', handleAbort);
+        }
+        this.cancelCurrentSegment = null;
+      };
+
+      let recorder: MediaRecorder;
+      try {
+        const recorderOptions: MediaRecorderOptions = {
+          videoBitsPerSecond: 5_000_000,
+        };
+        if (format.mimeType) {
+          recorderOptions.mimeType = format.mimeType;
+        }
+        recorder = new MediaRecorder(this.stream, recorderOptions);
+      } catch {
+        recorder = new MediaRecorder(this.stream);
+      }
+
+      this.activeRecorder = recorder;
+
+      const finishCancelled = () => {
+        if (settled) return;
+        isCancelled = true;
+        actionController.abort();
+        cleanupTimers();
+        if (recorder.state !== 'inactive') {
+          try {
+            recorder.stop();
+          } catch {
+            // Bỏ qua lỗi dừng recorder
+          }
+        }
+        this.activeRecorder = null;
+        settled = true;
+        resolve({ filename, ext: format.ext, cancelled: true });
+      };
+
+      const handleAbort = () => {
+        finishCancelled();
+      };
+
+      this.cancelCurrentSegment = finishCancelled;
+      if (options?.signal) {
+        options.signal.addEventListener('abort', handleAbort, { once: true });
+      }
+
+      recorder.ondataavailable = (event: BlobEvent) => {
+        if (event.data && event.data.size > 0) {
+          chunks.push(event.data);
+        }
+      };
+
+      recorder.onerror = () => {
+        if (settled) return;
+        actionController.abort();
+        cleanupTimers();
+        this.activeRecorder = null;
+        settled = true;
+        reject(new Error('Không thể ghi hình phân đoạn video này.'));
+      };
+
+      recorder.onstop = () => {
+        if (settled) return;
+        cleanupTimers();
+        this.activeRecorder = null;
+        settled = true;
+
+        if (isCancelled) {
+          resolve({ filename, ext: format.ext, cancelled: true });
+          return;
+        }
+
+        const blobType =
+          recorder.mimeType || format.mimeType || 'video/webm';
+        const blob = new Blob(chunks, { type: blobType });
+        if (blob.size > 0) {
+          triggerBlobDownload(blob, filename);
+        }
+        options?.onProgress?.(estimatedDurationMs, 100);
+        resolve({ filename, ext: format.ext, cancelled: false });
+      };
+
+      const startedAt = performance.now();
+      options?.onProgress?.(0, 0);
+
+      this.progressTimer = window.setInterval(() => {
+        const elapsed = performance.now() - startedAt;
+        const pct = Math.min(96, Math.round((elapsed / estimatedDurationMs) * 100));
+        options?.onProgress?.(elapsed, pct);
+      }, 140);
+
+      try {
+        recorder.start(250);
+      } catch (err) {
+        actionController.abort();
+        cleanupTimers();
+        this.activeRecorder = null;
+        settled = true;
+        reject(err);
+        return;
+      }
+
+      // Ngưỡng an toàn tối đa tránh ghi vô hạn nếu người dùng tương tác ngoài dự kiến
+      this.stopTimer = window.setTimeout(() => {
+        actionController.abort();
+        if (recorder.state !== 'inactive') {
+          try {
+            recorder.stop();
+          } catch {
+            // Bỏ qua
+          }
+        }
+      }, maxDurationMs);
+
+      void runAction(actionController.signal)
+        .catch(() => {
+          // Lỗi hoặc hủy được xử lý ở bước dừng phía dưới
+        })
+        .finally(() => {
+          if (settled || isCancelled || options?.signal?.aborted) return;
+          window.setTimeout(() => {
+            if (settled || isCancelled) return;
+            if (recorder.state !== 'inactive') {
+              try {
+                recorder.stop();
+              } catch {
+                // Bỏ qua
+              }
+            }
+          }, tailHoldMs);
+        });
+    });
+  }
+
   public stopAll(): void {
     if (this.cancelCurrentSegment) {
       this.cancelCurrentSegment();
