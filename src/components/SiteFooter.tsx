@@ -198,6 +198,15 @@ export function SiteFooter({
                 </button>
               </li>
               <li>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('faq')}
+                  className="text-sm text-[#F5EFE6]/82 hover:text-[#EA652B] transition-colors"
+                >
+                  Câu hỏi thường gặp
+                </button>
+              </li>
+              <li>
                 <a
                   href={`mailto:${PROJECT_CONTACT_EMAIL}`}
                   className="inline-flex items-center gap-2 text-sm text-[#F5EFE6]/82 hover:text-[#EA652B] transition-colors break-all"

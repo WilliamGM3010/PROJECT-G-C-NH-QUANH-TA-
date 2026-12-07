@@ -1,10 +1,9 @@
-import { useState } from 'react';
 import {
   ArrowRight,
   Award,
   BookOpen,
-  ChevronDown,
   Compass,
+  ExternalLink,
   Filter,
   Heart,
   HelpCircle,
@@ -19,11 +18,14 @@ import {
   Sparkles,
   Users,
 } from 'lucide-react';
-import type { AppTab } from '../types/artisan';
+import type { AdminAccount, AppTab } from '../types/artisan';
+import { AskQuestionBox } from './AskQuestionBox';
+import { DynamicFaqList } from './DynamicFaqList';
 import { VintageStamp } from './editorial/CraftDecor';
 import { RedThreadDivider, RevealUp } from './editorial/MotionPrimitives';
 
 interface GuideViewProps {
+  currentUser?: AdminAccount | null;
   isAvatarEnabled: boolean;
   onNavigate: (tab: AppTab) => void;
   onReplayIntro?: () => void;
@@ -34,6 +36,7 @@ const TOC_ITEMS = [
   { id: 'guide-site-tabs', label: 'Các tab chức năng' },
   { id: 'guide-special-features', label: 'Tính năng đặc biệt' },
   { id: 'guide-quick-faq', label: 'Hỏi đáp nhanh' },
+  { id: 'dat-cau-hoi', label: 'Đặt câu hỏi' },
 ] as const;
 
 const MAP_GUIDE_STEPS = [
@@ -75,41 +78,16 @@ const MAP_GUIDE_STEPS = [
   },
 ] as const;
 
-const QUICK_FAQS = [
-  {
-    question: 'Không bật định vị GPS thì có tìm được thợ không?',
-    answer:
-      'Có. Bạn vẫn tìm kiếm tự do theo lỗi cần sửa, tên đường, nhóm nghề và bộ lọc Phường / Xã trên toàn TP.HCM bình thường mà không cần bật GPS.',
-    actionLabel: null as string | null,
-    actionTab: null as AppTab | null,
-  },
-  {
-    question: 'Làm sao để giới thiệu cô chú thợ gần nhà tôi lên bản đồ?',
-    answer:
-      'Bấm mục "Đề xuất góc thợ mới" trong menu tài khoản ở góc trên phải hoặc ở cuối trang, điền thông tin cơ bản cùng mốc địa chỉ / link Google Maps rồi gửi duyệt.',
-    actionLabel: 'Đi tới biểu mẫu Đề xuất góc thợ mới',
-    actionTab: 'suggest' as AppTab,
-  },
-  {
-    question: 'Tôi có thể tắt nhạc nền nếu đang ở nơi cần yên tĩnh không?',
-    answer:
-      'Có. Bạn chỉ cần bấm trực tiếp vào biểu tượng hình nốt nhạc ở góc dưới bên phải màn hình để tạm dừng hoặc bật lại bất kỳ lúc nào.',
-    actionLabel: null as string | null,
-    actionTab: null as AppTab | null,
-  },
-] as const;
-
 /**
  * Trang Hướng dẫn sử dụng (/huong-dan) — Saigon Editorial – Contemporary Vintage:
- * - Đặt 100% React Hooks ở đầu thân component trước mọi câu lệnh điều kiện.
  * - Đồng bộ bảng màu giấy kem (#F5EFE6), mực đậm (#1E1C1A), Navy (#132257/#19338A) & Cam gạch (#EA652B/#AD2E24).
  */
 export function GuideView({
+  currentUser = null,
   isAvatarEnabled,
   onNavigate,
   onReplayIntro,
 }: GuideViewProps) {
-  const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
 
   const handleJumpToSection = (sectionId: string) => {
     const el = document.getElementById(sectionId);
@@ -572,7 +550,7 @@ export function GuideView({
         <RedThreadDivider />
 
         {/* =========================================================
-            MỤC 5: GIẢI ĐÁP NHANH (ACCORDION 3 CÂU HỎI NGẮN)
+            MỤC 5: GIẢI ĐÁP NHANH (TỰ ĐỘNG ĐỒNG BỘ FAQ HƯỚNG DẪN TỪ SUPABASE)
            ========================================================= */}
         <RevealUp>
           <section
@@ -580,7 +558,7 @@ export function GuideView({
             aria-labelledby="guide-quick-faq-heading"
             className="scroll-mt-24 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start"
           >
-            <div className="lg:col-span-4 space-y-2.5">
+            <div className="lg:col-span-4 space-y-3">
               <p className="font-sans text-[11px] font-bold uppercase tracking-[0.12em] text-[#AD2E24] inline-flex items-center gap-1.5">
                 <HelpCircle className="w-3.5 h-3.5" />
                 <span>PHẦN 04 · HỎI ĐÁP NHANH</span>
@@ -592,52 +570,38 @@ export function GuideView({
                 Giải đáp nhanh
               </h2>
               <p className="text-sm text-[#5A544C] leading-relaxed">
-                3 câu hỏi phổ biến nhất khi bắt đầu trải nghiệm{' '}
-                <span className="whitespace-nowrap">Góc Thợ Quanh Ta</span>.
+                Những câu hỏi thường gặp nhất khi thao tác trên{' '}
+                <span className="whitespace-nowrap">Góc Thợ Quanh Ta</span>,
+                được cập nhật liên tục từ thắc mắc thực tế của bạn đọc.
               </p>
+              <div className="pt-1">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('faq')}
+                  className="min-h-[40px] px-4 py-2 rounded-full border border-[#19338A]/30 bg-[#FAF6EF] hover:bg-[#19338A] text-[#19338A] hover:text-[#F5EFE6] text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                >
+                  <span>Xem tất cả Câu hỏi thường gặp</span>
+                  <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                </button>
+              </div>
             </div>
 
-            <div className="lg:col-span-8 border border-[#1E1C1A]/18 bg-[#FAF6EF] divide-y divide-dashed divide-[#1E1C1A]/18 overflow-hidden">
-              {QUICK_FAQS.map((item, idx) => {
-                const isOpen = openFaqIndex === idx;
-                return (
-                  <div key={item.question}>
-                    <button
-                      type="button"
-                      onClick={() => setOpenFaqIndex(isOpen ? null : idx)}
-                      aria-expanded={isOpen}
-                      className="w-full text-left px-5 sm:px-6 py-5 flex items-center justify-between gap-4 hover:bg-[#EAE1D3]/45 transition-colors"
-                    >
-                      <span className="font-editorial-display text-base sm:text-lg font-bold text-[#1E1C1A] leading-snug">
-                        {item.question}
-                      </span>
-                      <ChevronDown
-                        className={`w-4.5 h-4.5 text-[#AD2E24] shrink-0 transition-transform duration-200 ${
-                          isOpen ? 'rotate-180' : ''
-                        }`}
-                      />
-                    </button>
-
-                    {isOpen && (
-                      <div className="px-5 sm:px-6 pb-5 space-y-3 text-sm text-[#5A544C] leading-relaxed">
-                        <p>{item.answer}</p>
-                        {item.actionLabel && item.actionTab && (
-                          <button
-                            type="button"
-                            onClick={() => onNavigate(item.actionTab!)}
-                            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#19338A] hover:text-[#EA652B] transition-colors"
-                          >
-                            <span>{item.actionLabel}</span>
-                            <ArrowRight className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
+            <div className="lg:col-span-8">
+              <DynamicFaqList placement="guide" onNavigate={onNavigate} />
             </div>
           </section>
+        </RevealUp>
+
+        <RedThreadDivider />
+
+        {/* =========================================================
+            MỤC 6: KHUNG ĐẶT CÂU HỎI CHO GÓC THỢ QUANH TA
+           ========================================================= */}
+        <RevealUp>
+          <AskQuestionBox
+            currentUser={currentUser}
+            defaultCategory="guide"
+          />
         </RevealUp>
       </div>
     </div>

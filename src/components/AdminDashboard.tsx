@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -28,6 +29,7 @@ import {
   Lock,
   LogOut,
   MapPin,
+  MessageSquare,
   Music2,
   Newspaper,
   Plus,
@@ -101,9 +103,15 @@ import {
   toIsoDate,
 } from '../utils/storage';
 import { isDemoSandboxActive } from '../utils/demoSandbox';
+import {
+  fetchAllUserQuestions,
+  USER_QUESTIONS_UPDATED_EVENT,
+  type UserQuestionItem,
+} from '../services/userQuestionsService';
 import { AdminArticlesTab } from './AdminArticlesTab';
 import { AdminArtisanFormModal } from './AdminArtisanFormModal';
 import { AdminQrCardModal } from './AdminQrCardModal';
+import { AdminQuestionsTab } from './AdminQuestionsTab';
 import { AdminSystemFeaturesView } from './AdminSystemFeaturesView';
 import { AdminThankYouCardModal } from './AdminThankYouCardModal';
 import { getStatusDisplay } from './ArtisanCard';
@@ -115,6 +123,7 @@ type AdminTabId =
   | 'features'
   | 'articles'
   | 'pending'
+  | 'questions'
   | 'artisans'
   | 'thanks'
   | 'reports'
@@ -295,6 +304,47 @@ export function AdminDashboard({
   const [demoApprovedItems, setDemoApprovedItems] = useState<
     PendingSuggestion[]
   >([]);
+  const [userQuestions, setUserQuestions] = useState<UserQuestionItem[]>([]);
+  const [userQuestionsSource, setUserQuestionsSource] = useState<
+    'supabase' | 'local'
+  >('local');
+  const [isLoadingUserQuestions, setIsLoadingUserQuestions] =
+    useState<boolean>(false);
+
+  const loadUserQuestions = useCallback(async () => {
+    setIsLoadingUserQuestions(true);
+    try {
+      const result = await fetchAllUserQuestions();
+      setUserQuestions(result.items);
+      setUserQuestionsSource(result.source);
+    } catch {
+      // Keep previous list safely
+    } finally {
+      setIsLoadingUserQuestions(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadUserQuestions();
+  }, [loadUserQuestions]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleQuestionsChange = () => {
+      void loadUserQuestions();
+    };
+    window.addEventListener(USER_QUESTIONS_UPDATED_EVENT, handleQuestionsChange);
+    return () =>
+      window.removeEventListener(
+        USER_QUESTIONS_UPDATED_EVENT,
+        handleQuestionsChange
+      );
+  }, [loadUserQuestions]);
+
+  const pendingQuestionsCount = useMemo(
+    () => userQuestions.filter((q) => q.status === 'pending').length,
+    [userQuestions]
+  );
 
   // Đồng bộ tab khi người dùng mở thẳng /quan-tri/tinh-nang hoặc bấm Back/Forward trình duyệt
   useEffect(() => {
@@ -930,6 +980,7 @@ export function AdminDashboard({
     | 'features'
     | 'artisans'
     | 'moderation'
+    | 'questions'
     | 'articles'
     | 'team';
 
@@ -987,6 +1038,14 @@ export function AdminDashboard({
       Icon: ClipboardCheck,
       badge: totalModerationAlerts,
       badgeHighlight: totalModerationAlerts > 0,
+    },
+    {
+      group: 'questions',
+      targetTab: 'questions',
+      label: 'Hỏi đáp & FAQ',
+      Icon: MessageSquare,
+      badge: pendingQuestionsCount,
+      badgeHighlight: pendingQuestionsCount > 0,
     },
     {
       group: 'articles',
@@ -3370,6 +3429,20 @@ export function AdminDashboard({
                 onToggleArticleStatus={onToggleArticleStatus}
                 onDeleteArticle={onDeleteArticle}
                 onSeedInitialArticles={onSeedInitialArticles}
+              />
+            )}
+
+            {/* =====================================================
+                TAB HỎI ĐÁP & FAQ (CẢ Super Admin & Cộng tác viên)
+               ===================================================== */}
+            {activeTab === 'questions' && (
+              <AdminQuestionsTab
+                currentAdmin={currentAdmin}
+                questions={userQuestions}
+                dataSource={userQuestionsSource}
+                isLoading={isLoadingUserQuestions}
+                onRefresh={loadUserQuestions}
+                onNotify={onNotify}
               />
             )}
           </div>

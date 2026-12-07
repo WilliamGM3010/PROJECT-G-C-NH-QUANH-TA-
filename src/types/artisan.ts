@@ -283,4 +283,5 @@ export type AppTab =
   | 'suggest'
   | 'about'
   | 'avatar'
-  | 'guide';
+  | 'guide'
+  | 'faq';

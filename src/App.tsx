@@ -158,6 +158,7 @@ import {
   isMobilePreloaderViewport,
   shouldAutoPlayEditorialIntro,
 } from './components/editorial/EditorialShopPreloader';
+import { FaqPageView } from './components/FaqPageView';
 import { GuideView } from './components/GuideView';
 import { HomeDiscoveryView } from './components/HomeDiscoveryView';
 import {
@@ -4864,9 +4865,17 @@ export default function App() {
 
         {activeTab === 'guide' && (
           <GuideView
+            currentUser={currentUser}
             isAvatarEnabled={isAvatarEnabled}
             onNavigate={handleNavigateTab}
             onReplayIntro={handleReplayIntro}
+          />
+        )}
+
+        {activeTab === 'faq' && (
+          <FaqPageView
+            currentUser={currentUser}
+            onNavigate={handleNavigateTab}
           />
         )}
       </main>

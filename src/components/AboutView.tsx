@@ -4,6 +4,7 @@ import {
   ExternalLink,
   EyeOff,
   Heart,
+  HelpCircle,
   Mail,
   PlusCircle,
   Scale,
@@ -20,6 +21,7 @@ import {
   type TeamMember,
 } from '../data/team';
 import type { AppTab } from '../types/artisan';
+import { DynamicFaqList } from './DynamicFaqList';
 import { VintageStamp } from './editorial/CraftDecor';
 import { RedThreadDivider, RevealUp } from './editorial/MotionPrimitives';
 
@@ -1172,9 +1174,9 @@ export function AboutView({
       </section>
 
       {/* =======================================================
-          CHƯƠNG 3 — KÊU GỌI ĐỒNG HÀNH
+          CHƯƠNG 3 — KÊU GỌI ĐỒNG HÀNH & CÂU HỎI THƯỜNG GẶP
          ======================================================= */}
-      <div className="max-w-6xl mx-auto px-5 sm:px-8 py-16 sm:py-24">
+      <div className="max-w-6xl mx-auto px-5 sm:px-8 py-16 sm:py-24 space-y-16 sm:space-y-20">
         <section
           ref={chapterJoinRef}
           id="chuong-dong-hanh"
@@ -1221,6 +1223,47 @@ export function AboutView({
             </div>
           </RevealUp>
         </section>
+
+        <RedThreadDivider />
+
+        {/* Khối Câu hỏi thường gặp chung tự đồng bộ từ Supabase */}
+        <RevealUp>
+          <section
+            aria-labelledby="about-faq-heading"
+            className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start"
+          >
+            <div className="lg:col-span-4 space-y-3">
+              <p className="font-sans text-[11px] font-bold uppercase tracking-[0.12em] text-[#AD2E24] inline-flex items-center gap-1.5">
+                <HelpCircle className="w-3.5 h-3.5 shrink-0" />
+                <span>CÂU HỎI THƯỜNG GẶP</span>
+              </p>
+              <h2
+                id="about-faq-heading"
+                className="font-editorial-display text-2xl sm:text-3xl font-bold text-[#1E1C1A] tracking-tight leading-[1.24]"
+              >
+                Thắc mắc thường gặp về dự án
+              </h2>
+              <p className="text-sm text-[#5A544C] leading-relaxed">
+                Giải đáp ngắn gọn về tính phi lợi nhuận, cách kiểm chứng thông
+                tin cô chú thợ và cách bạn có thể đồng hành cùng dự án.
+              </p>
+              <div className="pt-1">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('faq')}
+                  className="min-h-[40px] px-4 py-2 rounded-full border border-[#19338A]/30 bg-[#FAF6EF] hover:bg-[#19338A] text-[#19338A] hover:text-[#F5EFE6] text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                >
+                  <span>Xem toàn bộ FAQ &amp; Đặt câu hỏi</span>
+                  <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                </button>
+              </div>
+            </div>
+
+            <div className="lg:col-span-8">
+              <DynamicFaqList placement="general" onNavigate={onNavigate} />
+            </div>
+          </section>
+        </RevealUp>
       </div>
     </div>
   );
