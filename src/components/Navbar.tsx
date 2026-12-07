@@ -2,6 +2,7 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 import {
   Award,
   Bookmark,
+  BookOpen,
   ChevronDown,
   Compass,
   History,
@@ -40,6 +41,7 @@ interface AccountMenuProps {
   onOpenSaved: () => void;
   onOpenContributions: () => void;
   onSuggestArtisan?: () => void;
+  onOpenGuide?: () => void;
   onOpenAdmin: () => void;
   onLogout: () => void;
 }
@@ -58,6 +60,7 @@ export function AccountMenuDropdown({
   onOpenSaved,
   onOpenContributions,
   onSuggestArtisan,
+  onOpenGuide,
   onOpenAdmin,
   onLogout,
 }: AccountMenuProps) {
@@ -272,6 +275,21 @@ export function AccountMenuDropdown({
               </button>
             )}
 
+            {onOpenGuide && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpen(false);
+                  onOpenGuide();
+                }}
+                className="w-full min-h-[40px] px-3 py-2 text-left text-xs font-semibold text-[#1E1C1A] hover:bg-[#EAE1D3]/60 flex items-center gap-2.5 transition-colors"
+              >
+                <BookOpen className="w-4 h-4 text-[#19338A]" />
+                <span>Hướng dẫn sử dụng</span>
+              </button>
+            )}
+
             {canManage && (
               <>
                 <div className="my-1 border-t border-dashed border-[#1E1C1A]/18" />
@@ -344,6 +362,7 @@ const DESKTOP_NAV_ITEMS: { id: AppTab; label: string }[] = [
   { id: 'news', label: 'Bản tin' },
   { id: 'community', label: 'Cộng đồng' },
   { id: 'about', label: 'Về dự án' },
+  { id: 'guide', label: 'Hướng dẫn' },
 ];
 
 function isNavItemActive(navId: AppTab, activeTab: AppTab): boolean {
@@ -462,6 +481,7 @@ export function DesktopNavbar({
             onOpenSaved={onOpenSaved}
             onOpenContributions={onOpenContributions}
             onSuggestArtisan={() => onChangeTab('suggest')}
+            onOpenGuide={() => onChangeTab('guide')}
             onOpenAdmin={onOpenAdmin}
             onLogout={onLogout}
           />
@@ -551,6 +571,7 @@ export function MobileTopHeader({
               onOpenSaved={onOpenSaved}
               onOpenContributions={onOpenContributions}
               onSuggestArtisan={onSuggestArtisan}
+              onOpenGuide={() => onChangeTab('guide')}
               onOpenAdmin={onOpenAdmin}
               onLogout={onLogout}
             />

@@ -171,8 +171,9 @@ export const TEAM_WHO_MEMBERS: TeamMember[] = [
       'Mỗi người thợ đều có một câu chuyện đáng được lắng nghe, và mỗi nghề thủ công đều xứng đáng được biết đến.',
     facebookUrl:
       'https://www.facebook.com/share/1DX95GPpYY/?mibextid=wwXIfr',
-    avatarUrl: '/assets/aistudio/__ng_linh_f632d375.jpeg',
-    avatarPosition: 'object-top',
+    avatarUrl:
+      '/assets/aistudio/1796625882996_1040827868218812612_1040827868218812612_999748dce36dd7bb33807f5fcf1d8a84_9d3165b0.jpg',
+    avatarPosition: 'object-[50%_18%]',
     accentTone: 'terracotta',
   },
 ];

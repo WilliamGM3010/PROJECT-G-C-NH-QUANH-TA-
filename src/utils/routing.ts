@@ -23,6 +23,7 @@ export const ROUTE_PATHS = {
   about: '/ve-du-an',
   suggest: '/goi-y',
   avatar: '/avatar',
+  guide: '/huong-dan',
   admin: '/quan-tri',
   adminFeatures: '/quan-tri/tinh-nang',
 } as const;
@@ -97,6 +98,8 @@ export function buildRouteUrl(options: {
       return ROUTE_PATHS.suggest;
     case 'avatar':
       return ROUTE_PATHS.avatar;
+    case 'guide':
+      return ROUTE_PATHS.guide;
     default:
       return ROUTE_PATHS.home;
   }
@@ -275,6 +278,18 @@ export function parseAppRoute(
     };
   }
 
+  // Trang Hướng dẫn sử dụng `/huong-dan`
+  if (lowerPath === ROUTE_PATHS.guide) {
+    return {
+      isAdmin: false,
+      tab: 'guide',
+      artisanId: null,
+      articleKey: null,
+      shouldCanonicalize: pathname !== ROUTE_PATHS.guide,
+      canonicalUrl: ROUTE_PATHS.guide,
+    };
+  }
+
   // Trang Tổng quan & Tính năng web trong Quản trị `/quan-tri/tinh-nang`
   if (lowerPath === ROUTE_PATHS.adminFeatures) {
     return {
@@ -346,6 +361,8 @@ export function getDocumentTitleForRoute(options: {
       return 'Gợi ý cô chú thợ mới | Góc Thợ Quanh Ta';
     case 'avatar':
       return 'Góc Thợ Avatar | Góc Thợ Quanh Ta';
+    case 'guide':
+      return 'Hướng dẫn sử dụng | Góc Thợ Quanh Ta';
     case 'home':
     default:
       return 'Góc Thợ Quanh Ta — Hỏng đâu sửa liền';

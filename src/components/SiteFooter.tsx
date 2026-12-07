@@ -161,6 +161,15 @@ export function SiteFooter({
                   Về dự án
                 </button>
               </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('guide')}
+                  className="text-sm text-[#F5EFE6]/82 hover:text-[#EA652B] transition-colors"
+                >
+                  Hướng dẫn sử dụng
+                </button>
+              </li>
             </ul>
           </div>
 

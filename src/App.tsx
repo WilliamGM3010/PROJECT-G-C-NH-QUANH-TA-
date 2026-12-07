@@ -158,6 +158,7 @@ import {
   isMobilePreloaderViewport,
   shouldAutoPlayEditorialIntro,
 } from './components/editorial/EditorialShopPreloader';
+import { GuideView } from './components/GuideView';
 import { HomeDiscoveryView } from './components/HomeDiscoveryView';
 import {
   LegacyDistrictSelector,
@@ -4858,6 +4859,14 @@ export default function App() {
               ).size
             }
             onNavigate={handleNavigateTab}
+          />
+        )}
+
+        {activeTab === 'guide' && (
+          <GuideView
+            isAvatarEnabled={isAvatarEnabled}
+            onNavigate={handleNavigateTab}
+            onReplayIntro={handleReplayIntro}
           />
         )}
       </main>
